@@ -1,4 +1,4 @@
-"""Gemini uses two tools. Local Qwen answers once, after retrieval."""
+"""Gemini searches PDFs with optional web access. Local Qwen answers after retrieval."""
 import os
 
 from langchain.agents import create_agent
@@ -25,17 +25,29 @@ def gemini_model():
                                   vertexai=False, max_tokens=1200, timeout=60, max_retries=0)
 
 
-def cloud_answer(question: str, enhanced: bool = False, history=()) -> dict:
-    agent = create_agent(gemini_model(), [search_tax_documents, web_search], context_schema=dict,
+def cloud_answer(question: str, enhanced: bool = False, history=(), *, allow_web: bool = True) -> dict:
+    tools = [search_tax_documents]
+    search_instruction = "Web search is off. Use only the indexed PDF passages as evidence."
+    if allow_web:
+        tools.append(web_search)
+        search_instruction = "Use web_search for current information or missing local evidence. Use public keywords."
+    agent = create_agent(gemini_model(), tools, context_schema=dict,
                          middleware=[ToolCallLimitMiddleware(run_limit=3)],
-                         system_prompt=GROUNDING + """
+                         system_prompt=GROUNDING + "\n" + search_instruction + """
 Use search_tax_documents first for indexed rulings. When a question names a ruling, pass its pr_id.
+For a follow-up about an example in a previously cited ruling, first re-read the cited physical
+page with pr_id and page. If it lacks the answer, search the ruling without a page filter.
+Use earlier turns for context; support the answer with passages returned this turn.
+Respond in the language of the user's latest question.
 For a question about a historical edition, answer from that edition and label it superseded.
-Use web_search for current information, or when relevant local evidence is missing. Use public keywords.
 Once a passage answers the question, give a short answer immediately. Use at most three tool calls.""")
     messages = []
     for turn in history[-2:]:
-        messages.extend([("user", turn["question"][:500]), ("assistant", turn["answer"][:700])])
+        pages = dict.fromkeys(f"{s['pr_id']} p.{s['page']}" for s in turn.get("sources", []) if "pr_id" in s)
+        previous_answer = turn["answer"][:700]
+        if pages:
+            previous_answer += "\nPreviously retrieved PDF pages: " + ", ".join(pages)
+        messages.extend([("user", turn["question"][:500]), ("assistant", previous_answer)])
     messages.append(("user", question))
     with model_slot():
         state = agent.invoke({"messages": messages}, context={"enhanced": enhanced, "edition": named_ruling(question)},

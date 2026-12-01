@@ -22,9 +22,13 @@ def named_ruling(text: str) -> str | None:
     return None
 
 
-def ruling_scope(question, pr_id=None, status="active"):
+def ruling_scope(question, pr_id=None, status="active", page=None):
     # A named edition may be superseded. An unqualified question searches active rulings.
     pr_id = pr_id or named_ruling(question)
+    if page is not None:
+        if not pr_id or page < 1:
+            raise ValueError("A PDF page lookup needs a ruling ID and a positive physical page number.")
+        return {"$and": [{"lang": "en"}, {"pr_id": pr_id}, {"page": page}]}
     if pr_id:
         return {"$and": [{"lang": "en"}, {"pr_id": pr_id}]}
     if status == "all":
@@ -32,7 +36,8 @@ def ruling_scope(question, pr_id=None, status="active"):
     return {"$and": [{"lang": "en"}, {"status": status}]}
 
 
-def dense_search(question: str, k: int, pr_id: str | None = None, status: str = "active") -> list[Document]:
+def dense_search(question: str, k: int, pr_id: str | None = None, status: str = "active",
+                 page: int | None = None) -> list[Document]:
     """Caller holds model_slot throughout retrieval and any subsequent local generation."""
     if not INFO.exists():
         raise RuntimeError("Build the 8B index first with uv run python ingest.py.")
@@ -45,7 +50,7 @@ def dense_search(question: str, k: int, pr_id: str | None = None, status: str = 
         raise RuntimeError("Embedding dimension changed. Rebuild the 8B index.")
     store = Chroma(collection_name=COLLECTION, persist_directory=str(INDEX),
                    create_collection_if_not_exists=False)
-    return store.similarity_search_by_vector(vector, k=k, filter=ruling_scope(question, pr_id, status))
+    return store.similarity_search_by_vector(vector, k=k, filter=ruling_scope(question, pr_id, status, page))
 
 
 @lru_cache(maxsize=1)
@@ -72,8 +77,9 @@ def rerank(question: str, documents: list[Document]) -> list[Document]:
     return [doc for _, doc in sorted(zip(scores, documents), key=lambda item: item[0], reverse=True)[:4]]
 
 
-def retrieve(question: str, enhanced: bool = False, pr_id: str | None = None, status: str = "active") -> list[Document]:
-    documents = dense_search(question, 10 if enhanced else 4, pr_id, status)
+def retrieve(question: str, enhanced: bool = False, pr_id: str | None = None, status: str = "active",
+             page: int | None = None) -> list[Document]:
+    documents = dense_search(question, 10 if enhanced else 4, pr_id, status, page)
     return rerank(question, documents) if enhanced else documents
 
 

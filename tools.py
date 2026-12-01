@@ -23,13 +23,18 @@ def official_url(url):
 
 @tool(response_format="content_and_artifact")
 def search_tax_documents(query: str, runtime: ToolRuntime[dict], pr_id: str = "",
-                         status: Literal["active", "superseded", "all"] = "active"):
-    """Find passages in English LHDN Public Rulings. For a specific edition pass PR_YYYY_NN."""
+                         status: Literal["active", "superseded", "all"] = "active",
+                         page: int | None = None):
+    """Find passages in English Public Rulings. Supply pr_id as PR_YYYY_NN.
+    To reread a known physical PDF page, supply both pr_id and page.
+    """
     try:
         edition = runtime.context.get("edition") or pr_id or None
-        docs = retrieve(query, runtime.context["enhanced"], edition, status)
+        if page is not None and (not edition or page < 1):
+            return "For a page lookup, supply the ruling ID and a positive physical PDF page.", []
+        docs = retrieve(query, runtime.context["enhanced"], edition, status, page)
     except (RuntimeError, httpx.RequestError) as error:
-        return f"Local retrieval unavailable ({type(error).__name__}). Try official web search.", []
+        return f"Local retrieval unavailable ({type(error).__name__}).", []
     sources = pdf_sources(docs)
     return passages(sources) or "No matching PDF passages.", sources
 

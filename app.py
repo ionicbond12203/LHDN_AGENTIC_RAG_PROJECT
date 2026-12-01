@@ -1,5 +1,8 @@
 """Streamlit UI for the two interview demo paths."""
 import os
+import traceback
+from html import escape
+from pathlib import Path
 
 import streamlit as st
 from langgraph.errors import GraphRecursionError
@@ -15,6 +18,11 @@ with st.sidebar:
     mode = st.radio("LLM mode", ["Google Gemini — Agentic RAG", "Local Qwen — Two-step RAG"])
     strategy = st.radio("Retrieval strategy", ["Baseline RAG", "RAG + Cross-Encoder Reranking"])
     local = mode.startswith("Local")
+    if not local:
+        st.session_state.allow_web = st.toggle(
+            "🌐 Allow web search", value=st.session_state.get("allow_web", True), key="web_search_toggle",
+            help="Allow Gemini to search official websites with Tavily. Turn off to use only indexed PDFs as evidence.",
+        )
     try:
         models = catalog()
         active = ", ".join(instance["id"] for _, instance in loaded(models)) or "None"
@@ -34,6 +42,32 @@ with st.sidebar:
 st.session_state.setdefault("turns", [])
 
 
+def show_sources(sources, turn_number):
+    # Several retrieved chunks can point to the same PDF page or web page.
+    by_url = {}
+    for source in sources:
+        by_url.setdefault(source["url"], []).append(source)
+
+    with st.expander(f"Retrieved sources ({len(by_url)})"):
+        for number, (url, group) in enumerate(by_url.items(), 1):
+            source = group[0]
+            excerpts = list(dict.fromkeys(item["text"] for item in group if item["text"]))
+            key = f"source-{turn_number}-{number}"
+            with st.container(border=True, gap="small"):
+                st.html(f"<strong>{number}. {escape(source['title'])}</strong>")
+                if "pr_id" in source:
+                    st.caption(f"{source['pr_id']} · PDF page {source['page']} · {source['status']} · issued {source['issue_date']}")
+                with st.container(horizontal=True, vertical_alignment="center"):
+                    st.link_button("Open official source", url, key=f"{key}-link")
+                    label = "Show excerpt" if len(excerpts) == 1 else f"Show {len(excerpts)} excerpts"
+                    show_text = excerpts and st.toggle(label, key=f"{key}-text")
+                if show_text:
+                    for index, excerpt in enumerate(excerpts):
+                        if index:
+                            st.divider()
+                        st.text(excerpt)
+
+
 def show_turn(turn, turn_number):
     with st.chat_message("user"):
         st.text(turn["question"])
@@ -41,13 +75,7 @@ def show_turn(turn, turn_number):
         st.text(turn["answer"])
         st.caption(f"{turn['model']} · {turn['strategy']}")
         if turn["sources"]:
-            with st.expander("Retrieved sources"):
-                for number, source in enumerate(turn["sources"]):
-                    st.write(source["title"])
-                    if "pr_id" in source:
-                        st.caption(f"{source['pr_id']} · PDF page {source['page']} · {source['status']} · issued {source['issue_date']}")
-                    st.link_button("Open official source", source["url"], key=f"source-{turn_number}-{number}")
-                    st.text(source["text"])
+            show_sources(turn["sources"], turn_number)
         if turn["calls"]:
             with st.expander("Executed tools"):
                 for call in turn["calls"]:
@@ -68,10 +96,17 @@ if question and question.strip():
             result = local_answer(question.strip(), enhanced, progress=message.info)
         else:
             message.info("Gemini is researching your question…")
-            result = cloud_answer(question.strip(), enhanced, history=st.session_state.turns)
+            result = cloud_answer(question.strip(), enhanced, history=st.session_state.turns,
+                                  allow_web=st.session_state.allow_web)
         st.session_state.turns.append({**result, "question": question.strip(), "strategy": strategy})
     except GraphRecursionError:
         st.warning("The agent reached its step limit. Try naming one Public Ruling and asking one specific question.")
+    except TypeError as error:
+        if "cloud_answer() got an unexpected keyword argument 'allow_web'" in str(error):
+            st.error("This Streamlit server is running an older chat backend. Restart the app to use the web search toggle.")
+        else:
+            frame = traceback.extract_tb(error.__traceback__)[-1]
+            st.error(f"Chat request failed with TypeError in {Path(frame.filename).name}:{frame.lineno} ({frame.name}).")
     except Exception as error:
         description = str(error).lower()
         if "429" in description or "resource_exhausted" in description or "rate limit" in description:
