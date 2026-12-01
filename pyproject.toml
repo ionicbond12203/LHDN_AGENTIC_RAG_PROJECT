@@ -1,0 +1,31 @@
+[project]
+name = "lhdn-tax-intelligence"
+version = "0.1.0"
+description = "Research Malaysian individual income tax with LHDN Public Rulings"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "chromadb>=1,<2",
+    "groq>=1,<2",
+    "httpx>=0.28,<1",
+    "langchain>=1,<2",
+    "langchain-chroma>=1,<2",
+    "langchain-community>=0.4,<1",
+    "langchain-google-genai>=4,<5",
+    "langchain-groq>=1,<2",
+    "langchain-openai>=1,<2",
+    "langchain-text-splitters>=1,<2",
+    "langgraph>=1,<2",
+    "openai>=2,<4",
+    "pymupdf>=1.26,<2",
+    "pypdf>=4,<8",
+    "python-dotenv>=1,<2",
+    "streamlit>=1.67,<2",
+    "tzdata",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
