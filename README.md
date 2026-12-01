@@ -1,70 +1,59 @@
-# LHDN Tax Intelligence Agent
+# LHDN interview demo
 
-Search Malaysian individual income tax Public Rulings and ask evidence-backed questions in Streamlit. **Search rulings** uses the local LM Studio model and Chroma index. **Ask the agent** uses the selected chat provider, Groq or Gemini, to decide when to search the index, search official sites through Tavily, check Malaysia time, or add supplied ringgit amounts.
+Ask a public question about six English Malaysian income tax Public Rulings. The default path is a Gemini agent with two tools. The offline backup retrieves evidence first, frees the embedding model, and then generates with local Qwen. Both paths display the passages actually retrieved.
 
-This is an independent research prototype for general information. Use public questions and omit personal details. The selected chat provider receives your question, up to three previous exchanges and the passages returned to the model. Tavily receives the public keywords used for web searches.
-
-## Start on Windows
-
-From the project root, sync the locked Python 3.12 environment. If you already have a configured `.env`, keep it.
-
-```powershell
-uv sync --locked
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-In LM Studio, load the existing **Qwen3 Embedding 4B Q4_K_M** model. Start the server on loopback, with LAN access disabled. With the LM Studio CLI available, these commands list models and start the API.
-
-```powershell
-lms ls --embedding
-lms server start --port 1234 --bind 127.0.0.1
-(Invoke-RestMethod 'http://127.0.0.1:1234/v1/models').data | Select-Object id
-```
-
-Set `EMBEDDING_MODEL` in `.env` to the exact ID returned for the loaded Qwen3 model. This workspace verified `text-embedding-qwen3-embedding-4b`. Set `LM_STUDIO_API_KEY` if you enabled server authentication. Add `TAVILY_API_KEY` for official web search.
-
-For chat, set `LLM_PROVIDER=groq` and fill `GROQ_API_KEY`, or set `LLM_PROVIDER=gemini` and fill `GEMINI_API_KEY`. The Gemini default is `gemini-3.5-flash-lite`. Keep keys in the local `.env` file. [Google AI Studio API keys](https://aistudio.google.com/apikey)
-
-```powershell
-uv run python -m src.embeddings
-```
-
-The current workspace already has the six PDFs and a populated local index. On a fresh checkout, use an existing clone with PDFs by pointing `CORPUS_DIR` at it, or use the default workspace location.
-
-```powershell
-if (-not (Test-Path data/lhdn_corpus)) {
-    git clone https://github.com/ionicbond12203/lhdn_corpus.git data/lhdn_corpus
-}
-uv run python -m src.corpus
-uv run python -m src.ingestion
-```
-
-`src.corpus` runs the upstream downloader for missing English PDFs in a staging directory. The upstream manifest and tracked metadata stay intact. To build a different selection, repeat `--pr-id` for the desired rulings and pass `--language en` or `--language bm` for each indexed language. This requires the relevant local PDFs.
-
-```powershell
-uv run streamlit run app.py --server.address 127.0.0.1
-```
-
-Start in **Search rulings** with “approved donations under subsection 44(6).” Choose an edition status to view active or historical source passages. For a chat example, ask “How does PR 5/2022 describe the computation of chargeable income?” The sidebar shows the actual indexed scope, the configured model, key presence and LM Studio model-list connectivity. [Open the local app](http://127.0.0.1:8501)
-
-## Verify and troubleshoot
-
-```powershell
-uv run pytest -q
-uv run python -m src.retriever "Approved donations under subsection 44(6)"
-uv run python -m src.retriever "Approved donations" --status superseded --pr-id PR_2024_04
-uv run python -m evaluation.evaluate_retrieval
-uv run python -m src.agent "Calculate the sum of RM 1200.50 and RM 350.25."
-```
-
-| Symptom | Check |
+| Choice | What runs |
 |---|---|
-| LM Studio is unreachable | Start the server in LM Studio and run `python -m src.embeddings` via uv. Check the model ID and local token. |
-| Local index missing or settings changed | Run ingestion after confirming the corpus path, model, chunk size and overlap. |
-| Chat key is missing | Fill the key for the selected provider in `.env`. Local search works with LM Studio and the index. |
-| Current answer has insufficient evidence | Check the Tavily key, the executed tool trace and the year of assessment in your question. |
-| Rate limit or timeout | Review the service error and the configured timeout before retrying. Each request has bounded tool rounds and zero automatic SDK retries. |
+| Google Gemini — Agentic RAG | LangChain `create_agent()`, the Gemini Developer API, a local PDF search tool, and official-domain Tavily search. |
+| Local Qwen — Two-step RAG | LM Studio embeds the question, Chroma returns passages, and LM Studio switches to Qwen3.5 for one answer. Each question stands alone. |
+| Baseline RAG | Dense cosine search returns four PDF chunks. |
+| RAG + Cross-Encoder Reranking | The same dense search returns ten candidates. A CPU MiniLM CrossEncoder scores them and returns four. This selector applies to PDF searches. |
 
-The build indexed **697 passages from six English rulings**. The corpus contains three active and three superseded editions. Their status reflects the recorded source snapshot, including the replacement of PR 7/2025 by PR 5/2026. For current questions, chat requires an official web passage. Check the passage’s stated year of assessment and the linked source for context, particularly when PDF text extraction flattens a table.
+## Run on Windows
 
-The latest verification passed **42 offline tests**. Live runs exercised LM Studio embeddings, Chroma retrieval, Groq and Gemini tool calls, Tavily official search and cited Streamlit chat responses. The six-question retrieval check recorded **Recall@4 of 1.000** and **MRR@4 of 0.833**. See the [build status](docs/BUILD_STATUS.md), [implementation references](docs/IMPLEMENTATION_REFERENCES.md) and [backend walkthrough](docs/BACKEND_WALKTHROUGH.md).
+1. Use Python 3.12 and uv. Start LM Studio’s server on `127.0.0.1:1234`. Keep the downloaded Qwen3-Embedding-8B Q4_K_M and Qwen3.5-9B Q4_K_M available. Let the demo control model loading while it runs.
+2. Keep the existing `.env`. On a fresh checkout, copy `.env.example` to `.env` and supply your own `GEMINI_MODEL`, `GEMINI_API_KEY`, and `TAVILY_API_KEY` for cloud mode. For an authenticated local server set `LM_STUDIO_API_KEY`. Local mode needs no cloud credentials.
+3. Keep the six downloaded English PDFs in `data/lhdn_corpus/data/raw/en` or point `CORPUS_DIR` at the corpus checkout. The filenames and reviewed edition metadata are in `rulings.csv`. [Upstream corpus](https://github.com/ionicbond12203/lhdn_corpus)
+4. From the project directory, install dependencies, cache the reranker, build the index, and launch:
+
+```powershell
+uv sync --locked --extra rerank
+uv run --extra rerank hf download cross-encoder/ms-marco-MiniLM-L6-v2 --include "*.json" "*.txt" "model.safetensors"
+uv run --extra rerank python ingest.py
+uv run --extra rerank streamlit run app.py --server.address 127.0.0.1
+```
+
+For baseline alone, omit `--extra rerank` and the Hugging Face download. The 8B index lives in `data/chroma_qwen8b`. To replace only this demo index, run `uv run --extra rerank python ingest.py --rebuild`. Existing 4B vectors are kept separately.
+
+## Four questions tested in Streamlit
+
+| Question to paste | Verified path and evidence |
+|---|---|
+| How does PR 5/2022 define aggregate income? | Local baseline with both cloud keys disabled. The answer referred to physical PDF page 22, one of the four retrieved pages. |
+| Under PR 4/2024, how are gifts of money to the government treated? | Gemini with reranking called the local search once and identified the superseded edition, physical page 6. |
+| Where does PR 3/2023 discuss the departure levy rebate? | Gemini with baseline retrieved pages 11 and 12. Inspect the source cards alongside the answer. |
+| Search the official HASiL website for the 2026 Return Form Filing Programme. What is the title of the programme? | Gemini called Tavily and returned the official programme title with a HASiL PDF link. |
+
+The tested models were `gemini-3.5-flash-lite`, `text-embedding-qwen3-embedding-8b` (4,096 dimensions), and `qwen3.5-9b` (4,096-token context). The index contains 697 chunks from 328 physical pages. The local UI turn took 42.2 s including switching. Catalog polling observed at most one loaded instance, the final generator was unloaded, and available system RAM stayed at or above 6.09 GiB during that run. These timings include model switching and depend on the machine's current load.
+
+## Evaluation
+
+```powershell
+uv run --extra rerank python evaluate.py
+uv run --extra rerank python -m unittest discover -s tests
+```
+
+Use `python evaluate.py --baseline-only` with the project interpreter when the reranker is unavailable. The evaluation unloads the current LM Studio model to measure a fresh load. All six reviewed questions participate. The scores measure whether labelled PDF pages were retrieved. Answer accuracy requires separate inspection.
+
+| Six-question run | Page Recall@4 | MRR@4 | Mean retrieval time |
+|---|---:|---:|---:|
+| Dense top four | 0.917 | 0.889 | 0.42 s |
+| Dense top ten → CPU rerank → four | 0.833 | 0.542 | 0.55 s |
+
+The dense top ten covered all labelled pages (candidate Recall@10 1.000). Reranking recovered the second labelled page for the income computation question, but pushed the departure levy page out of the top four. Baseline is the default. The 8B embedder loaded in 6.18 s. MiniLM took 6.20 s to initialize, added 340 MiB to the Python working set at load and 451 MiB after scoring, and averaged 0.16 s per ten-candidate rerank. These are measurements from this laptop.
+
+## Limits
+
+Local mode uses short passages and a 4,096-token context. Cloud mode can send public questions and retrieved text to Google, and public search terms to Tavily. A retrieved passage can be a poor match or omit part of a table. Check its official PDF page and the applicable assessment year. This is an educational demo with a small, dated corpus.
+
+See [BACKEND_GUIDE.md](BACKEND_GUIDE.md) for the code walkthrough and troubleshooting.

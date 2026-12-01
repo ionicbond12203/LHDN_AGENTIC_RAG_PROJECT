@@ -1,193 +1,86 @@
-"""Streamlit chat and direct lookup for the indexed Public Rulings."""
-
-from time import perf_counter
+"""Streamlit UI for the two interview demo paths."""
+import os
 
 import streamlit as st
+from langgraph.errors import GraphRecursionError
 
-from src.agent import MAX_QUESTION_LENGTH, create_runtime, run_agent
-from src.config import PRIVATE_INPUT, ServiceError, Settings, load_settings
-from src.embeddings import embedding_service_status
-from src.evidence import Evidence, official_url
-from src.graph import CITATION, AgentResult
-from src.retriever import index_settings, read_index_manifest, retrieve_documents
+from agent import cloud_answer, local_answer
+from lm_studio import catalog, loaded, select_model
 
-SCOPES = {
-    "Active editions": "active",
-    "Superseded editions": "superseded",
-    "All indexed editions": "all",
-}
+st.set_page_config(page_title="LHDN research demo")
+st.title("LHDN research demo")
+st.caption("Educational tax information. Use public questions and check the official sources.")
 
-
-@st.cache_resource(scope="session", show_spinner=False)
-def runtime_for(settings: Settings):
-    return create_runtime(settings)
-
-
-@st.cache_data(ttl=20, scope="session", show_spinner=False)
-def model_status(settings: Settings) -> str:
-    return embedding_service_status(settings)
-
-
-def display_sources(sources: list[Evidence], key: str) -> None:
-    for number, source in enumerate(sources, 1):
-        with st.container(border=True):
-            st.text(f"[{number}] {source.title}")
-            if source.kind == "local":
-                description = (
-                    f"{source.pr_id} · {source.lang.upper()} · PDF page {source.page} · "
-                    f"Issued {source.issue_date} · {source.status.capitalize()}"
-                )
-                if source.superseded_by:
-                    description += f" by {source.superseded_by}"
-                st.text(description)
-            elif source.retrieved_at:
-                st.text(f"Official web passage · Retrieved {source.retrieved_at}")
-            if official_url(source.url):
-                st.link_button("Open official source ↗", source.url, key=f"{key}-source-{number}")
-            with st.expander("Evidence excerpt"):
-                st.text(source.excerpt)
-                if source.distance is not None:
-                    st.caption(f"Cosine distance {source.distance:.3f} · smaller means closer in the index")
-
-
-def display_result(result: AgentResult, turn: int) -> None:
-    numbers = {source.id: index for index, source in enumerate(result.sources, 1)}
-    answer = CITATION.sub(lambda match: f"[{numbers[match[1]]}]", result.answer) if numbers else result.answer
-    if result.status == "error":
-        st.error(result.error or answer)
-    elif result.status == "insufficient":
-        st.warning(answer)
-    else:
-        st.text(answer)
-    details = [result.validation] if result.validation else []
-    if result.latency_ms is not None:
-        details.append(f"{result.latency_ms / 1000:.2f} s")
-    if details:
-        st.caption(" · ".join(details))
-    if result.sources:
-        st.markdown("**Cited sources**")
-        display_sources(result.sources, f"turn-{turn}")
-    if result.tool_calls:
-        with st.expander("Executed tools"):
-            for call in result.tool_calls:
-                st.text(f"{call.name} · {call.status}\n{call.summary}\nCall ID {call.call_id}")
-                if call.arguments:
-                    st.json(call.arguments)
-
-
-def render_sidebar(settings: Settings) -> dict | None:
-    with st.sidebar:
-        st.header("Workspace")
-        st.text(f"{settings.chat_provider} model\n{settings.chat_model}")
-        st.text(f"{settings.chat_provider} key · {'Configured' if settings.chat_api_key else 'Missing'}")
-        st.text(f"Tavily key · {'Configured' if settings.tavily_api_key else 'Missing'}")
-        st.text(f"LM Studio · {model_status(settings)}")
-        try:
-            index = read_index_manifest(settings.chroma_path)
-            if index["settings"] != index_settings(settings):
-                raise ServiceError("Index settings changed. Rebuild the local index.")
-            st.metric("Indexed rulings", len(index["documents"]))
-            st.caption(f"{index['chunks']:,} passages")
-            with st.expander("Index coverage"):
-                for document in index["documents"]:
-                    st.text(f"{document['pr_id']} · {document['lang'].upper()} · {document['status']}")
-                for warning in index["warnings"]:
-                    st.text(warning)
-        except ServiceError as error:
-            st.warning(str(error))
-            index = None
-        if st.button("Refresh service status"):
-            model_status.clear(settings)
-            st.rerun()
-    return index
-
-
-def render_chat(settings: Settings) -> None:
-    st.session_state.setdefault("turns", [])
-    if st.button("Clear conversation", disabled=not st.session_state.turns):
+with st.sidebar:
+    mode = st.radio("LLM mode", ["Google Gemini — Agentic RAG", "Local Qwen — Two-step RAG"])
+    strategy = st.radio("Retrieval strategy", ["Baseline RAG", "RAG + Cross-Encoder Reranking"])
+    local = mode.startswith("Local")
+    try:
+        models = catalog()
+        active = ", ".join(instance["id"] for _, instance in loaded(models)) or "None"
+        target = select_model(models, "generation") if local else os.getenv("GEMINI_MODEL")
+        st.caption(f"Answer model: {target} · Loaded in LM Studio: {active}")
+    except Exception:
+        st.caption("LM Studio status unavailable. Check the loopback server.")
+    if st.button("Clear chat"):
         st.session_state.turns = []
         st.rerun()
-    if not settings.chat_api_key:
-        st.info(f"Add {settings.chat_key_name} to .env to enable chat. Search rulings is available with the local index.")
-    elif not st.session_state.turns:
-        st.caption("Try asking how total income is used to determine chargeable income.")
+    st.markdown("**Example questions**")
+    for example in ["How does PR 5/2022 define aggregate income?",
+                    "Under PR 4/2024, how are gifts of money to the government treated?",
+                    "Where does PR 3/2023 discuss the departure levy rebate?"]:
+        st.caption(example)
 
-    for turn, (question, result) in enumerate(st.session_state.turns):
-        with st.chat_message("user"):
-            st.text(question)
-        with st.chat_message("assistant"):
-            display_result(result, turn)
-
-    question = st.chat_input("Ask about Malaysian individual income tax", max_chars=MAX_QUESTION_LENGTH)
-    if question:
-        with st.chat_message("user"):
-            st.text(question)
-        with st.chat_message("assistant"):
-            with st.spinner("Researching official sources…"):
-                history = [
-                    (query, result.answer) for query, result in st.session_state.turns
-                    if result.status != "error"
-                ]
-                try:
-                    runtime = runtime_for(settings) if settings.chat_api_key else None
-                    result = run_agent(question, history, settings=settings, runtime=runtime)
-                except ServiceError as error:
-                    result = AgentResult(str(error), "error", error=str(error))
-            display_result(result, len(st.session_state.turns))
-        st.session_state.turns.append((question, result))
-        st.rerun()
+st.session_state.setdefault("turns", [])
 
 
-def render_lookup(settings: Settings, index: dict | None) -> None:
-    st.markdown("Search passages from the local Public Rulings index.")
-    if index is None:
-        st.info("Build the local index with `uv run python -m src.ingestion` to enable search.")
-        return
-    languages = sorted({document["lang"] for document in index["documents"]}, reverse=True)
-    with st.form("lookup_form"):
-        query = st.text_input("Keywords", placeholder="Approved donations under subsection 44(6)", max_chars=1000)
-        edition, language = st.columns(2)
-        scope = edition.selectbox("Edition status", list(SCOPES))
-        lang = language.selectbox("Language", languages, format_func={"en": "English", "bm": "Bahasa Malaysia"}.get)
-        submitted = st.form_submit_button("Search index", type="primary")
-    if submitted:
-        start = perf_counter()
-        with st.spinner("Searching the local index…"):
-            try:
-                if PRIVATE_INPUT.search(query):
-                    raise ServiceError("Remove the email address or identification number before searching.")
-                sources = retrieve_documents(settings, query, language=lang, status=SCOPES[scope])
-            except ServiceError as error:
-                st.session_state.lookup_result = (query, [], str(error), 0)
-            else:
-                st.session_state.lookup_result = (query, sources, "", perf_counter() - start)
-    if "lookup_result" in st.session_state:
-        query, sources, error, elapsed = st.session_state.lookup_result
-        if error:
-            st.error(error)
-        else:
-            st.text(f"{len(sources)} passages for “{query}” · {elapsed:.2f} s")
-            display_sources(sources, "lookup")
+def show_turn(turn, turn_number):
+    with st.chat_message("user"):
+        st.text(turn["question"])
+    with st.chat_message("assistant"):
+        st.text(turn["answer"])
+        st.caption(f"{turn['model']} · {turn['strategy']}")
+        if turn["sources"]:
+            with st.expander("Retrieved sources"):
+                for number, source in enumerate(turn["sources"]):
+                    st.write(source["title"])
+                    if "pr_id" in source:
+                        st.caption(f"{source['pr_id']} · PDF page {source['page']} · {source['status']} · issued {source['issue_date']}")
+                    st.link_button("Open official source", source["url"], key=f"source-{turn_number}-{number}")
+                    st.text(source["text"])
+        if turn["calls"]:
+            with st.expander("Executed tools"):
+                for call in turn["calls"]:
+                    st.text(f"{call['tool']} · {call['passages']} passages · {call['id']}")
 
 
-def main() -> None:
-    st.set_page_config(page_title="LHDN Tax Intelligence", initial_sidebar_state="expanded")
-    st.title("LHDN Tax Intelligence")
-    st.markdown("Research Malaysian individual income tax using official Public Rulings.")
-    st.caption("Independent research prototype for general information. Use public questions without personal details.")
+for turn_number, turn in enumerate(st.session_state.turns):
+    show_turn(turn, turn_number)
 
+if local:
+    st.caption("Local mode answers one standalone question at a time from the indexed PDFs.")
+question = st.chat_input("Ask a public question about a Malaysian Public Ruling", max_chars=600)
+if question and question.strip():
+    message = st.empty()
     try:
-        settings = load_settings()
-    except ServiceError as error:
-        st.error(str(error))
-        return
-    index = render_sidebar(settings)
-    chat, lookup = st.tabs(["Ask the agent", "Search rulings"])
-    with chat:
-        st.caption(f"Chat uses {settings.chat_provider} and may send public search keywords to Tavily.")
-        render_chat(settings)
-    with lookup:
-        render_lookup(settings, index)
-
-
-main()
+        enhanced = strategy.startswith("RAG +")
+        if local:
+            result = local_answer(question.strip(), enhanced, progress=message.info)
+        else:
+            message.info("Gemini is researching your question…")
+            result = cloud_answer(question.strip(), enhanced, history=st.session_state.turns)
+        st.session_state.turns.append({**result, "question": question.strip(), "strategy": strategy})
+    except GraphRecursionError:
+        st.warning("The agent reached its step limit. Try naming one Public Ruling and asking one specific question.")
+    except Exception as error:
+        description = str(error).lower()
+        if "429" in description or "resource_exhausted" in description or "rate limit" in description:
+            st.error("Service rate limit reached. Try later or switch manually to Local Qwen.")
+        elif isinstance(error, RuntimeError) and type(error).__module__ == "builtins":
+            st.error(str(error))
+        else:
+            st.error(f"Request failed ({type(error).__name__}). Check the server, model cache, keys, and index.")
+    else:
+        st.rerun()
+    finally:
+        message.empty()

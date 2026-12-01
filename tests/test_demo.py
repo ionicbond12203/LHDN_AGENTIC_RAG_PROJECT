@@ -1,0 +1,30 @@
+"""Small offline checks. The live evaluation uses the actual 8B index separately."""
+import unittest
+
+from langchain_core.documents import Document
+
+from evaluate import metrics
+from rag import pdf_sources, ruling_scope
+from tools import official_url
+
+
+class DemoTests(unittest.TestCase):
+    def test_named_ruling_includes_historical_editions(self):
+        self.assertEqual(ruling_scope("Under PR 4/2024, what changed?"),
+                         {"$and": [{"lang": "en"}, {"pr_id": "PR_2024_04"}]})
+        self.assertEqual(ruling_scope("individual tax")["$and"][1], {"status": "active"})
+
+    def test_page_metrics_count_distinct_pages(self):
+        docs = [Document(page_content="passage", metadata={"pr_id": "other", "page": 6}),
+                Document(page_content="one", metadata={"pr_id": "PR_2022_05", "page": 5}),
+                Document(page_content="two", metadata={"pr_id": "PR_2022_05", "page": 5})]
+        self.assertEqual(metrics(docs, {"pr_id": "PR_2022_05", "pages": [5, 6]}), (0.5, 0.5))
+
+    def test_sources_use_stored_page_and_official_host(self):
+        doc = Document(page_content="passage", metadata={"title": "Example", "pr_id": "PR_2022_05",
+                       "page": 5, "status": "active", "issue_date": "2022", "superseded_by": "",
+                       "source_url": "https://www.hasil.gov.my/example.pdf"})
+        source = pdf_sources([doc])[0]
+        self.assertTrue(official_url(source["url"]))
+        self.assertTrue(source["url"].endswith("#page=5"))
+        self.assertFalse(official_url("https://hasil.gov.my.example.org"))
