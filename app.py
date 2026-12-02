@@ -8,6 +8,7 @@ from importlib import reload
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 import streamlit as st
 from langgraph.errors import GraphRecursionError
 
@@ -109,11 +110,24 @@ with st.sidebar:
                       index=int(saved_corpus == "labour"), key=f"corpus-{conversation_id or 'new'}",
                       disabled=bool(turns), horizontal=True, help="Start a new chat to change corpus.")
     labour = corpus == "labour"
-    mode = st.radio("LLM mode", ["Google Gemini — Agentic RAG", "Local Qwen — Two-step RAG"])
     reranking = "RAG + Cross-Encoder Reranking"
     hybrid_search = "Hybrid RAG (BM25 + Vector)"
     strategy = st.radio("Retrieval strategy", ["Baseline RAG", reranking, hybrid_search])
-    local = mode.startswith("Local")
+
+if labour:
+    st.title("Malaysia labour law demo")
+    st.caption("Peninsular Malaysia and Labuan employment law · Federal minimum wages")
+else:
+    st.title("LHDN research demo")
+    st.caption("Educational tax information. Use public questions and check the official sources.")
+
+local = st.session_state.setdefault("use_local_model", False)
+with st.container(horizontal=True):
+    for use_local, label in [(False, "Gemini"), (True, "Qwen")]:
+        st.button(label, key=f"model-{use_local}", type="primary" if local == use_local else "secondary",
+                  on_click=st.session_state.update, kwargs={"use_local_model": use_local})
+
+with st.sidebar:
     # Only the Gemini path accepts the web-search preference.
     if not local:
         st.session_state.allow_web = st.toggle(
@@ -140,15 +154,19 @@ with st.sidebar:
     for example in examples:
         st.caption(example)
 
-if labour:
-    st.title("Malaysia labour law demo")
-    st.caption("Peninsular Malaysia and Labuan employment law · Federal minimum wages")
-else:
-    st.title("LHDN research demo")
-    st.caption("Educational tax information. Use public questions and check the official sources.")
-
 if pending_delete := st.session_state.get("pending_delete"):
     confirm_delete(*pending_delete)
+
+
+def connection_failed(error: Exception) -> bool:
+    """Gemini's client can wrap the HTTP transport exception."""
+    cause = error
+    while cause is not None:
+        if isinstance(cause, (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError,
+                              ConnectionError, TimeoutError)):
+            return True
+        cause = cause.__cause__ or (None if cause.__suppress_context__ else cause.__context__)
+    return False
 
 
 def show_sources(sources, turn_key):
@@ -216,8 +234,14 @@ if question := (question or "").strip():
             result = local_answer(question, enhanced, progress=message.info, hybrid=hybrid, corpus=corpus)
         else:
             message.info("Gemini is researching your question…")
-            result = cloud_answer(question, enhanced, history=turns,
-                                  allow_web=st.session_state.allow_web, hybrid=hybrid, corpus=corpus)
+            try:
+                result = cloud_answer(question, enhanced, history=turns,
+                                      allow_web=st.session_state.allow_web, hybrid=hybrid, corpus=corpus)
+            except Exception as error:
+                if not connection_failed(error):
+                    raise
+                st.info("Gemini is unreachable. Answering with Qwen and the indexed PDFs.")
+                result = local_answer(question, enhanced, progress=message.info, hybrid=hybrid, corpus=corpus)
     except GraphRecursionError:
         document = "law" if labour else "Public Ruling"
         st.warning(f"The agent reached its step limit. Try naming one {document} and asking one specific question.")
@@ -231,7 +255,7 @@ if question := (question or "").strip():
     except Exception as error:
         description = str(error).lower()
         if "429" in description or "resource_exhausted" in description or "rate limit" in description:
-            st.error("Service rate limit reached. Try later or switch manually to Local Qwen.")
+            st.error("Service rate limit reached. Try later or switch manually to Qwen.")
         elif isinstance(error, RuntimeError) and type(error).__module__ == "builtins":
             st.error(str(error))
         else:

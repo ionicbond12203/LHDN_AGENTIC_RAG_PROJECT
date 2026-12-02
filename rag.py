@@ -1,5 +1,6 @@
 """Retrieve PDF passages, then switch LM Studio to Qwen to answer locally."""
 
+import httpx
 from langchain_openai import ChatOpenAI
 
 from config import BASE, TOKEN, Answer, Corpus
@@ -27,7 +28,7 @@ def local_answer(question: str, enhanced: bool = False, progress=print, *, hybri
             key, instance = ensure_model("generation")
             model = ChatOpenAI(base_url=BASE + "/v1", api_key=TOKEN, model=instance,
                                reasoning_effort="none", temperature=0, max_tokens=512,
-                               timeout=240, max_retries=0)
+                               timeout=240, max_retries=0, http_client=httpx.Client(trust_env=False))
             progress("Generating from the retrieved passages…")
             # Short excerpts leave room for the question and answer in Qwen's context window.
             response = model.invoke([("system", grounding), ("user", f"Evidence:\n{passages(sources, 650)}\n\nQuestion: {question}")])

@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import httpx
 from streamlit.testing.v1 import AppTest
 
 import history
@@ -39,6 +40,34 @@ class HistoryTests(unittest.TestCase):
     def ask(self, app, question):
         app.chat_input[0].set_value(question).run()
         self.assertFalse(app.exception)
+
+    def test_model_buttons_switch_backends_in_the_same_chat(self):
+        app = self.new_app().run()
+        with patch("rag.local_answer", return_value={**ANSWER, "model": "local-qwen"}) as local:
+            app.main.button(key="model-True").click().run()
+            self.ask(app, "First question")
+            local.assert_called_once()
+            self.answer.assert_not_called()
+            chat_id = app.session_state.conversation_id
+            app.main.button(key="model-False").click().run()
+            self.ask(app, "Second question")
+            self.answer.assert_called_once()
+            self.assertEqual([turn["model"] for turn in read_history(chat_id)[1]], ["local-qwen", "test-model"])
+
+    def test_disconnected_gemini_answers_same_question_from_local_labour_index(self):
+        self.answer.side_effect = httpx.ConnectError("offline")
+        local_result = {**ANSWER, "model": "local-qwen", "calls": []}
+        with patch("rag.local_answer", return_value=local_result) as fallback:
+            app = self.new_app().run()
+            app.sidebar.radio(key="corpus-new").set_value("labour").run()
+            question = "What are the working hours in Penang?"
+            self.ask(app, question)
+        fallback.assert_called_once()
+        self.assertEqual(fallback.call_args.args, (question, False))
+        self.assertEqual(fallback.call_args.kwargs["corpus"], "labour")
+        saved = read_history(app.session_state.conversation_id)[1]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["model"], "local-qwen")
 
     def test_new_chat_keeps_old_transcript_and_reopens_with_its_context(self):
         first = "How does PR 5/2022 define aggregate income?"

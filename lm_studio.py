@@ -1,5 +1,7 @@
 """Exclusive access to the single local model slot, shared by the UI and CLIs."""
 import os
+import shutil
+import subprocess
 import time
 from contextlib import contextmanager
 
@@ -70,7 +72,19 @@ def select_model(models, role):
 
 def ensure_model(role: str) -> tuple[str, str]:
     """Call under model_slot(). Return the verified catalog key and inference instance ID."""
-    models = catalog()
+    try:
+        models = catalog()
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        # Start the loopback server only for a request holding the model slot.
+        cli = shutil.which("lms")
+        if not cli:
+            raise RuntimeError(f"Start LM Studio's local server at {BASE} and retry.") from None
+        try:
+            subprocess.run([cli, "server", "start", "--bind", "127.0.0.1", "--port", "1234"],
+                           check=True, timeout=60, capture_output=True)
+            models = catalog()
+        except (OSError, subprocess.SubprocessError, httpx.RequestError) as error:
+            raise RuntimeError(f"Could not start LM Studio at {BASE}. Open LM Studio and start its local server.") from error
     key = select_model(models, role)
     current = loaded(models)
     if len(current) == 1 and current[0][0] == key:
