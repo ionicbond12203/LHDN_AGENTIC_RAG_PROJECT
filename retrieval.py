@@ -1,3 +1,5 @@
+"""Shared PDF retrieval: dense search, BM25 with RRF, and CPU reranking."""
+
 import gc
 import json
 import re
@@ -8,8 +10,8 @@ from math import log1p
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
-from lhdn_rag.config import COLLECTION, INDEX, INFO, QUERY_TASK, RERANKER
-from lhdn_rag.providers.lm_studio import embed_question, embedding_client, ensure_model
+from config import COLLECTION, INDEX, INFO, QUERY_TASK, RERANKER
+from lm_studio import embed_question, embedding_client, ensure_model
 
 
 BM25_TOKENS = re.compile(r"\d+(?:[./]\d+)+|[^\W_]+")
@@ -98,7 +100,7 @@ def bm25_search(question: str, documents: list[Document], k: int) -> list[Docume
 def _search_index(question: str, k: int, scope: dict, *, hybrid: bool = False) -> list[Document]:
     """Caller holds model_slot throughout retrieval and any subsequent local generation."""
     if not INFO.exists():
-        raise RuntimeError("Build the 8B index first with uv run python scripts/ingest.py.")
+        raise RuntimeError("Build the 8B index first with uv run python ingest.py.")
     info = json.loads(INFO.read_text(encoding="utf-8"))
     key, instance = ensure_model("embedding")
     # A query must use the embedding configuration recorded when the PDF index was built.

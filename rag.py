@@ -1,10 +1,11 @@
+"""Retrieve PDF passages, then switch LM Studio to Qwen to answer locally."""
+
 from langchain_openai import ChatOpenAI
 
-from lhdn_rag.agents.prompts import GROUNDING, NO_EVIDENCE
-from lhdn_rag.config import BASE, TOKEN
-from lhdn_rag.providers.lm_studio import ensure_model, model_slot, unload_all
-from lhdn_rag.retrieval import passages, pdf_sources, release_reranker, retrieve
-from lhdn_rag.schemas import Answer
+from config import BASE, TOKEN, Answer
+from lm_studio import ensure_model, model_slot, unload_all
+from prompts import GROUNDING, NO_EVIDENCE
+from retrieval import passages, pdf_sources, release_reranker, retrieve
 
 
 def local_answer(question: str, enhanced: bool = False, progress=print, *, hybrid: bool = False) -> Answer:

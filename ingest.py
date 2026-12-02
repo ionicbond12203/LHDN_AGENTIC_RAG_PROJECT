@@ -1,4 +1,5 @@
 """Build the demo index from the six reviewed English PDF editions."""
+import argparse
 import csv
 import hashlib
 import json
@@ -8,8 +9,8 @@ from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from lhdn_rag.config import CHUNK_SIZE, COLLECTION, INDEX, INFO, OVERLAP, QUERY_TASK, ROOT, RULINGS
-from lhdn_rag.providers.lm_studio import embed_question, embedding_client, ensure_model, model_slot
+from config import CHUNK_SIZE, COLLECTION, INDEX, INFO, OVERLAP, QUERY_TASK, ROOT, RULINGS
+from lm_studio import embed_question, embedding_client, ensure_model, model_slot
 
 
 def validate_pdf(path, row):
@@ -60,7 +61,7 @@ def build_index(rebuild=False):
             if json.loads(INFO.read_text()) == info and len(store.get(include=[])["ids"]) == len(chunks):
                 print("Index already built. Use --rebuild after changing source data.")
                 return
-            raise RuntimeError("Index configuration differs. Run python scripts/ingest.py --rebuild.")
+            raise RuntimeError("Index configuration differs. Run uv run python ingest.py --rebuild.")
         INFO.unlink(missing_ok=True)
         # A failed build has no completion marker. Start that collection afresh.
         store.reset_collection()
@@ -75,3 +76,13 @@ def build_index(rebuild=False):
         # Publish the completion marker only after all expected chunks are present.
         INFO.write_text(json.dumps(info, indent=2), encoding="utf-8")
         print("Index ready.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rebuild", action="store_true")
+    build_index(parser.parse_args().rebuild)
+
+
+if __name__ == "__main__":
+    main()

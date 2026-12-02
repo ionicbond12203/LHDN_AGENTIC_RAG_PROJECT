@@ -7,8 +7,9 @@ from pathlib import Path
 import streamlit as st
 from langgraph.errors import GraphRecursionError
 
-from lhdn_rag.agents import cloud_answer, local_answer
-from lhdn_rag.providers.lm_studio import catalog, loaded, select_model
+from agent import cloud_answer
+from lm_studio import catalog, loaded, select_model
+from rag import local_answer
 
 st.set_page_config(page_title="LHDN research demo")
 st.title("LHDN research demo")

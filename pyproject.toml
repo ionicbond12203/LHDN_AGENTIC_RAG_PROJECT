@@ -23,11 +23,5 @@ explicit = true
 torch = { index = "pytorch-cpu" }
 
 [tool.uv]
+package = false
 environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
-
-[build-system]
-requires = ["uv_build>=0.13.5,<0.14"]
-build-backend = "uv_build"
-
-[tool.uv.build-backend]
-module-name = "lhdn_rag"

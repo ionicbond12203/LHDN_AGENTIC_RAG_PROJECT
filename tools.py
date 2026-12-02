@@ -1,3 +1,5 @@
+"""Gemini tools for searching the PDF index and official sites."""
+
 import os
 from typing import Literal
 from urllib.parse import urlsplit
@@ -5,7 +7,7 @@ from urllib.parse import urlsplit
 import httpx
 from langchain.tools import ToolRuntime, tool
 
-from lhdn_rag.retrieval import passages, pdf_sources, retrieve
+from retrieval import passages, pdf_sources, retrieve
 
 
 DOMAINS = ["hasil.gov.my", "mof.gov.my"]

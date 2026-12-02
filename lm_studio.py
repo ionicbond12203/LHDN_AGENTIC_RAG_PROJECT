@@ -7,7 +7,7 @@ import httpx
 from filelock import FileLock, Timeout
 from langchain_openai import OpenAIEmbeddings
 
-from lhdn_rag.config import BASE, QUERY_TASK, ROOT, TOKEN
+from config import BASE, QUERY_TASK, ROOT, TOKEN
 
 
 @contextmanager

@@ -1,15 +1,24 @@
+"""Gemini answer flow and its PDF and optional web tool calls."""
+
 import os
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_core.messages import ToolMessage
+from langchain_google_genai import ChatGoogleGenerativeAI
 
-from lhdn_rag.agents.prompts import GEMINI_INSTRUCTIONS, GROUNDING, NO_EVIDENCE, WEB_DISABLED, WEB_ENABLED
-from lhdn_rag.providers.gemini import gemini_model
-from lhdn_rag.providers.lm_studio import model_slot
-from lhdn_rag.retrieval import named_ruling
-from lhdn_rag.schemas import Answer
-from lhdn_rag.tools import search_tax_documents, web_search
+from config import Answer
+from lm_studio import model_slot
+from prompts import GEMINI_INSTRUCTIONS, GROUNDING, NO_EVIDENCE, WEB_DISABLED, WEB_ENABLED
+from retrieval import named_ruling
+from tools import search_tax_documents, web_search
+
+
+def gemini_model():
+    if not os.getenv("GEMINI_API_KEY") or not os.getenv("GEMINI_MODEL"):
+        raise RuntimeError("Set GEMINI_API_KEY and GEMINI_MODEL in .env, or select Local Qwen.")
+    return ChatGoogleGenerativeAI(model=os.environ["GEMINI_MODEL"], api_key=os.environ["GEMINI_API_KEY"],
+                                  vertexai=False, max_tokens=1200, timeout=60, max_retries=0)
 
 
 def cloud_answer(question: str, enhanced: bool = False, history=(), *, allow_web: bool = True,

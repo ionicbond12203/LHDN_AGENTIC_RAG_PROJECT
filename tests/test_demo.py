@@ -7,10 +7,10 @@ from uuid import uuid4
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
-from lhdn_rag.config import QUERY_TASK
-from lhdn_rag.retrieval import bm25_search, pdf_sources, retrieve, ruling_scope
-from lhdn_rag.tools import official_url
-from scripts.evaluate import metrics
+from config import QUERY_TASK
+from evaluate import metrics
+from retrieval import bm25_search, pdf_sources, retrieve, ruling_scope
+from tools import official_url
 
 
 class DemoTests(unittest.TestCase):
@@ -50,10 +50,10 @@ class DemoTests(unittest.TestCase):
         self.addCleanup(store.delete_collection)
         store.add_texts(texts, metadatas=metadata, ids=ids)
         with (
-            patch("lhdn_rag.retrieval.Chroma", return_value=store),
-            patch("lhdn_rag.retrieval.INFO") as info,
-            patch("lhdn_rag.retrieval.ensure_model", return_value=("test-embedder", "test-instance")),
-            patch("lhdn_rag.retrieval.embedding_client", return_value=embeddings),
+            patch("retrieval.Chroma", return_value=store),
+            patch("retrieval.INFO") as info,
+            patch("retrieval.ensure_model", return_value=("test-embedder", "test-instance")),
+            patch("retrieval.embedding_client", return_value=embeddings),
         ):
             info.read_text.return_value = json.dumps({
                 "model": "test-embedder", "instruction": QUERY_TASK, "dimension": 2,

@@ -14,23 +14,23 @@ The sidebar's **Retrieval strategy** controls PDF search for both Gemini and Loc
 
 ## Repository layout
 
-Streamlit starts in `app.py`. The editable Python package in `src/lhdn_rag/` contains the answer flows, search tools, shared retrieval, model providers and ingestion pipeline. The command-line runners live in `scripts/`. See [the architecture](docs/ARCHITECTURE.md) for the folder tree.
+The core Python modules live at the repository root. Start with `app.py`, then follow `agent.py` for Gemini or `rag.py` for Local Qwen. Both use `retrieval.py`. Run `ingest.py` to build the index and `evaluate.py` to measure retrieval. See [the architecture](docs/ARCHITECTURE.md) for the module map.
 
 ## Run on Windows
 
 1. Use Python 3.12 and uv. Start LM Studio’s server on `127.0.0.1:1234`. Keep the downloaded Qwen3-Embedding-8B Q4_K_M and Qwen3.5-9B Q4_K_M available. Let the demo control model loading while it runs.
 2. Keep the existing `.env`. On a fresh checkout, copy `.env.example` to `.env` and supply your own `GEMINI_MODEL`, `GEMINI_API_KEY`, and `TAVILY_API_KEY` for cloud mode. For an authenticated local server set `LM_STUDIO_API_KEY`. Local mode needs no cloud credentials.
 3. Keep the six downloaded English PDFs in `data/lhdn_corpus/data/raw/en` or point `CORPUS_DIR` at the corpus checkout. The filenames and reviewed edition metadata are in `metadata/rulings.csv`. [Upstream corpus](https://github.com/ionicbond12203/lhdn_corpus)
-4. From the project directory, install dependencies, cache the reranker, build the index, and launch:
+4. From the project directory, install dependencies, cache the reranker, and launch. Run `ingest.py` if the 8B index still needs to be built.
 
 ```powershell
 uv sync --locked --extra rerank
 uv run --extra rerank hf download cross-encoder/ms-marco-MiniLM-L6-v2 --include "*.json" "*.txt" "model.safetensors"
-uv run --extra rerank python scripts/ingest.py
+uv run --extra rerank python ingest.py
 uv run --extra rerank streamlit run app.py --server.address 127.0.0.1
 ```
 
-Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. Hybrid uses the text and vectors already stored in the 8B Chroma index, so an existing demo index is ready to use. The index lives in `data/chroma_qwen8b`. To replace it, run `uv run python scripts/ingest.py --rebuild`. Existing 4B vectors are kept separately.
+Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. Hybrid uses the text and vectors already stored in the 8B Chroma index, so an existing demo index is ready to use. The index lives in `data/chroma_qwen8b`. To replace it, run `uv run python ingest.py --rebuild`. Existing 4B vectors are kept separately.
 
 ## Four questions tested in Streamlit
 
@@ -46,11 +46,11 @@ The tested models were `gemini-3.5-flash-lite`, `text-embedding-qwen3-embedding-
 ## Evaluation
 
 ```powershell
-uv run --extra rerank python scripts/evaluate.py
+uv run --extra rerank python evaluate.py
 uv run --extra rerank python -m unittest discover -s tests
 ```
 
-Use `uv run python scripts/evaluate.py --skip-reranker` to compare baseline and hybrid retrieval without MiniLM. Use `--baseline-only` to run only baseline. The evaluation unloads the current LM Studio model to measure a fresh load. All six reviewed questions participate. The scores measure whether labelled PDF pages were retrieved. Answer accuracy requires separate inspection.
+Use `uv run python evaluate.py --skip-reranker` to compare baseline and hybrid retrieval without MiniLM. Use `--baseline-only` to run only baseline. The evaluation unloads the current LM Studio model to measure a fresh load. All six reviewed questions participate. The scores measure whether labelled PDF pages were retrieved. Answer accuracy requires separate inspection.
 
 | Previous six-question run | Page Recall@4 | MRR@4 | Mean retrieval time |
 |---|---:|---:|---:|

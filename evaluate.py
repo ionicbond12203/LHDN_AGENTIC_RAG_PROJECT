@@ -6,9 +6,9 @@ from time import perf_counter
 
 import psutil
 
-from lhdn_rag.config import GOLDEN_QUESTIONS
-from lhdn_rag.providers.lm_studio import ensure_model, model_slot, unload_all
-from lhdn_rag.retrieval import dense_search, hybrid_search, load_reranker, rerank
+from config import GOLDEN_QUESTIONS
+from lm_studio import ensure_model, model_slot, unload_all
+from retrieval import dense_search, hybrid_search, load_reranker, rerank
 
 
 def metrics(documents, label):

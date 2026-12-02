@@ -1,9 +1,12 @@
+"""Project paths, shared settings, and the answer shape used by both flows."""
+
 import os
 from pathlib import Path
+from typing import TypedDict
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env", encoding="utf-8-sig")
 BASE = "http://127.0.0.1:1234"
 TOKEN = os.getenv("LM_STUDIO_API_KEY") or "lm-studio"
@@ -17,3 +20,10 @@ RERANKER = "cross-encoder/ms-marco-MiniLM-L6-v2"
 CHUNK_SIZE, OVERLAP = 1100, 180
 RULINGS = ROOT / "metadata/rulings.csv"
 GOLDEN_QUESTIONS = ROOT / "evaluation/golden_questions.json"
+
+
+class Answer(TypedDict):
+    answer: str
+    sources: list[dict]
+    calls: list[dict]
+    model: str

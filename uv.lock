@@ -844,7 +844,7 @@ wheels = [
 [[package]]
 name = "lhdn-interview-demo"
 version = "0.2.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
     { name = "filelock" },
     { name = "httpx" },
