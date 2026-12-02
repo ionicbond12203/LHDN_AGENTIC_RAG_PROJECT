@@ -5,6 +5,7 @@ Run the demo from the repository root. Each core Python module has one job.
 | Module | Responsibility |
 | --- | --- |
 | `app.py` | Streamlit controls, chat history, answers and source cards |
+| `history.py` | Save and reopen local conversations in SQLite |
 | `agent.py` | Gemini setup, tool loop, recent conversation context and answer assembly |
 | `rag.py` | Retrieve PDF evidence, switch to local Qwen, generate and unload |
 | `retrieval.py` | Ruling and page filters, dense search, BM25 with reciprocal rank fusion, optional CPU reranking and PDF source records |
@@ -40,9 +41,10 @@ The Gemini agent chooses tools within a per-request call limit and returns evide
 | `data/lhdn_corpus/data/raw/en/` | Reviewed English Public Ruling PDFs |
 | `data/chroma_qwen8b/` | Active 8B Chroma index |
 | `data/chroma_db/` | Legacy 4B index |
+| `data/chat_history.sqlite3` | Conversations, source records and tool traces for the local installation |
 | `metadata/` | Reviewed editions and hashes in `rulings.csv` |
 | `evaluation/` | Labelled PDF pages in `golden_questions.json` |
-| `tests/` | Offline checks in `test_demo.py` |
+| `tests/` | Offline retrieval and chat history checks |
 | `docs/` | Architecture and backend walkthrough |
 | `.streamlit/` | Streamlit server and theme settings |
 

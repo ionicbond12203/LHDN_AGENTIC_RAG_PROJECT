@@ -32,6 +32,12 @@ uv run --extra rerank streamlit run app.py --server.address 127.0.0.1
 
 Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. Hybrid uses the text and vectors already stored in the 8B Chroma index, so an existing demo index is ready to use. The index lives in `data/chroma_qwen8b`. To replace it, run `uv run python ingest.py --rebuild`. Existing 4B vectors are kept separately.
 
+## Chat history
+
+Use **New chat** in the sidebar to start a separate conversation. Completed turns, sources and executed tools are saved in `data/chat_history.sqlite3`. Open a conversation under **Chat history** to read it and continue it after a refresh or restart. Browser tabs connected to the same local installation share this history.
+
+Gemini takes up to two previous turns from the selected conversation as context. Local Qwen displays saved turns, and each new question is answered independently.
+
 ## Four questions tested in Streamlit
 
 | Question to paste | Verified path and evidence |
