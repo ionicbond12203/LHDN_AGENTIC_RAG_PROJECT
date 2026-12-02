@@ -1,0 +1,48 @@
+import os
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import ToolCallLimitMiddleware
+from langchain_core.messages import ToolMessage
+
+from lhdn_rag.agents.prompts import GEMINI_INSTRUCTIONS, GROUNDING, NO_EVIDENCE, WEB_DISABLED, WEB_ENABLED
+from lhdn_rag.providers.gemini import gemini_model
+from lhdn_rag.providers.lm_studio import model_slot
+from lhdn_rag.retrieval.filters import named_ruling
+from lhdn_rag.schemas import Answer
+from lhdn_rag.tools.pdf_search import search_tax_documents
+from lhdn_rag.tools.web_search import web_search
+
+
+def cloud_answer(question: str, enhanced: bool = False, history=(), *, allow_web: bool = True) -> Answer:
+    # The toggle controls which tools Gemini can call. Gemini chooses among them during the run.
+    if allow_web:
+        tools = [search_tax_documents, web_search]
+        search_instruction = WEB_ENABLED
+    else:
+        tools = [search_tax_documents]
+        search_instruction = WEB_DISABLED
+    # The middleware caps tool calls. The invocation below also caps the agent's graph steps.
+    agent = create_agent(gemini_model(), tools, context_schema=dict,
+                         middleware=[ToolCallLimitMiddleware(run_limit=3)],
+                         system_prompt=GROUNDING + "\n" + search_instruction + GEMINI_INSTRUCTIONS)
+    messages = []
+    # Keep enough history for follow-ups, including the ruling and page the agent may need to reread.
+    for turn in history[-2:]:
+        pages = dict.fromkeys(f"{s['pr_id']} p.{s['page']}" for s in turn.get("sources", []) if "pr_id" in s)
+        previous_answer = turn["answer"][:700]
+        if pages:
+            previous_answer += "\nPreviously retrieved PDF pages: " + ", ".join(pages)
+        messages.extend([("user", turn["question"][:500]), ("assistant", previous_answer)])
+    messages.append(("user", question))
+    # Gemini runs remotely, but its PDF search tool uses the shared LM Studio embedder.
+    with model_slot():
+        state = agent.invoke({"messages": messages}, context={"enhanced": enhanced, "edition": named_ruling(question)},
+                             config={"recursion_limit": 24, "max_concurrency": 1})
+    sources, calls = [], []
+    # Tool messages carry the source records that the UI displays alongside the answer.
+    for message in state["messages"]:
+        if isinstance(message, ToolMessage) and isinstance(message.artifact, list):
+            calls.append({"tool": message.name, "id": message.tool_call_id, "passages": len(message.artifact or [])})
+            sources.extend(message.artifact or [])
+    return {"answer": state["messages"][-1].text.strip() if sources else NO_EVIDENCE,
+            "sources": sources, "calls": calls, "model": os.environ["GEMINI_MODEL"]}

@@ -2,18 +2,12 @@
 import os
 import time
 from contextlib import contextmanager
-from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 from langchain_openai import OpenAIEmbeddings
 
-ROOT = Path(__file__).resolve().parent
-load_dotenv(ROOT / ".env", encoding="utf-8-sig")
-BASE = "http://127.0.0.1:1234"
-TOKEN = os.getenv("LM_STUDIO_API_KEY") or "lm-studio"
-QUERY_TASK = "Given a Malaysian tax question, retrieve relevant official tax ruling passages that answer it."
+from lhdn_rag.config import BASE, QUERY_TASK, ROOT, TOKEN
 
 
 @contextmanager
@@ -21,6 +15,7 @@ def model_slot():
     directory = ROOT / "data"
     directory.mkdir(exist_ok=True)
     try:
+        # The UI, index builder, and evaluator use this lock so they cannot switch models mid-request.
         with FileLock(directory / "demo-model.lock", timeout=0):
             yield
     except Timeout:
@@ -87,6 +82,7 @@ def ensure_model(role: str) -> tuple[str, str]:
     options = {"context_length": 4096}
     if role == "generation":
         options["eval_batch_size"] = 64
+    # Verify the loaded instance against the catalog before handing its ID to the inference client.
     reply = native("POST", "/load", json={"model": key, **options})
     current = loaded(catalog())
     if len(current) != 1 or current[0][0] != key or current[0][1]["id"] != reply["instance_id"]:

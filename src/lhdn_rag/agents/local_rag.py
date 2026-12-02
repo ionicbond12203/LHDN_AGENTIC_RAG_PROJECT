@@ -1,0 +1,37 @@
+from langchain_openai import ChatOpenAI
+
+from lhdn_rag.agents.prompts import GROUNDING, NO_EVIDENCE
+from lhdn_rag.config import BASE, TOKEN
+from lhdn_rag.providers.lm_studio import ensure_model, model_slot, unload_all
+from lhdn_rag.retrieval.reranker import release_reranker
+from lhdn_rag.retrieval.retriever import passages, pdf_sources, retrieve
+from lhdn_rag.schemas import Answer
+
+
+def local_answer(question: str, enhanced: bool = False, progress=print) -> Answer:
+    with model_slot():
+        progress("Retrieving with Qwen3-Embedding-8B…")
+        sources = pdf_sources(retrieve(question, enhanced))
+        progress("Unloading and verifying the embedding model…")
+        # Local retrieval and generation share one model slot. Free it before loading the generator.
+        unload_all()
+        release_reranker()
+        if not sources:
+            return {"answer": NO_EVIDENCE, "sources": [], "calls": [], "model": "No generation"}
+        # Keep the lock through cleanup so the next request can safely load its own model.
+        try:
+            progress("Loading local Qwen with a 4096-token context…")
+            key, instance = ensure_model("generation")
+            model = ChatOpenAI(base_url=BASE + "/v1", api_key=TOKEN, model=instance,
+                               reasoning_effort="none", temperature=0, max_tokens=512,
+                               timeout=240, max_retries=0)
+            progress("Generating from the retrieved passages…")
+            # Short excerpts leave room for the question and answer in Qwen's context window.
+            response = model.invoke([("system", GROUNDING), ("user", f"Evidence:\n{passages(sources, 650)}\n\nQuestion: {question}")])
+            answer = response.text.strip()
+            if not answer:
+                raise RuntimeError("Local Qwen returned an empty answer. Try a shorter question.")
+            return {"answer": answer, "sources": sources, "calls": [], "model": key}
+        finally:
+            progress("Unloading and verifying the local generator…")
+            unload_all()

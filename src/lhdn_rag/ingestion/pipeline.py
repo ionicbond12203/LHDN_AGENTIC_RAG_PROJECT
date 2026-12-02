@@ -1,18 +1,15 @@
 """Build the demo index from the six reviewed English PDF editions."""
-import argparse
 import csv
-import hashlib
 import json
 import os
 
 from langchain_chroma import Chroma
-from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from lm_studio import ROOT, QUERY_TASK, embed_question, embedding_client, ensure_model, model_slot
-
-from rag import INDEX, INFO, COLLECTION
-CHUNK_SIZE, OVERLAP = 1100, 180
+from lhdn_rag.config import CHUNK_SIZE, COLLECTION, INDEX, INFO, OVERLAP, QUERY_TASK, ROOT, RULINGS
+from lhdn_rag.ingestion.pdf_loader import load_pages
+from lhdn_rag.ingestion.validator import validate_pdf
+from lhdn_rag.providers.lm_studio import embed_question, embedding_client, ensure_model, model_slot
 
 
 def load_chunks():
@@ -20,16 +17,11 @@ def load_chunks():
     splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=OVERLAP)
     chunks = []
     pages = 0
-    with (ROOT / "rulings.csv").open(encoding="utf-8", newline="") as file:
+    with RULINGS.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
             path = corpus / "data/raw/en" / f"{row['pr_id']}_en.pdf"
-            # Match the reviewed PDF bytes so the stored edition and page references stay valid.
-            with path.open("rb") as pdf:
-                if hashlib.file_digest(pdf, "sha256").hexdigest() != row["sha256"]:
-                    raise ValueError(f"Review the changed PDF for {row['pr_id']} before indexing.")
-            documents = PyMuPDFLoader(path, mode="page").load()
-            for doc in documents:
-                doc.metadata = {**row, "page": doc.metadata["page"] + 1}
+            validate_pdf(path, row)
+            documents = load_pages(path, row)
             pages += len(documents)
             # Split each page independently so every chunk can cite a single physical page.
             chunks.extend(splitter.split_documents(documents))
@@ -53,7 +45,7 @@ def build_index(rebuild=False):
             if json.loads(INFO.read_text()) == info and len(store.get(include=[])["ids"]) == len(chunks):
                 print("Index already built. Use --rebuild after changing source data.")
                 return
-            raise RuntimeError("Index configuration differs. Run ingest.py --rebuild.")
+            raise RuntimeError("Index configuration differs. Run python scripts/ingest.py --rebuild.")
         INFO.unlink(missing_ok=True)
         # A failed build has no completion marker. Start that collection afresh.
         store.reset_collection()
@@ -65,11 +57,6 @@ def build_index(rebuild=False):
                 print(f"{start + len(group)}/{len(chunks)}", flush=True)
         if len(store.get(include=[])["ids"]) != len(chunks):
             raise RuntimeError("Incomplete Chroma collection. Rebuild before querying it.")
+        # Publish the completion marker only after all expected chunks are present.
         INFO.write_text(json.dumps(info, indent=2), encoding="utf-8")
         print("Index ready.", flush=True)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rebuild", action="store_true")
-    build_index(parser.parse_args().rebuild)

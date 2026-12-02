@@ -9,21 +9,25 @@ Ask a public question about six English Malaysian income tax Public Rulings. The
 | Baseline RAG | Dense cosine search returns four PDF chunks. |
 | RAG + Cross-Encoder Reranking | The same dense search returns ten candidates. A CPU MiniLM CrossEncoder scores them and returns four. This selector applies to PDF searches. |
 
+## Repository layout
+
+Streamlit starts in `app.py`. The editable Python package in `src/lhdn_rag/` contains the answer flows, search tools, shared retrieval, model providers and ingestion pipeline. The command-line runners live in `scripts/`. See [the architecture](docs/ARCHITECTURE.md) for the folder tree.
+
 ## Run on Windows
 
 1. Use Python 3.12 and uv. Start LM Studio’s server on `127.0.0.1:1234`. Keep the downloaded Qwen3-Embedding-8B Q4_K_M and Qwen3.5-9B Q4_K_M available. Let the demo control model loading while it runs.
 2. Keep the existing `.env`. On a fresh checkout, copy `.env.example` to `.env` and supply your own `GEMINI_MODEL`, `GEMINI_API_KEY`, and `TAVILY_API_KEY` for cloud mode. For an authenticated local server set `LM_STUDIO_API_KEY`. Local mode needs no cloud credentials.
-3. Keep the six downloaded English PDFs in `data/lhdn_corpus/data/raw/en` or point `CORPUS_DIR` at the corpus checkout. The filenames and reviewed edition metadata are in `rulings.csv`. [Upstream corpus](https://github.com/ionicbond12203/lhdn_corpus)
+3. Keep the six downloaded English PDFs in `data/lhdn_corpus/data/raw/en` or point `CORPUS_DIR` at the corpus checkout. The filenames and reviewed edition metadata are in `metadata/rulings.csv`. [Upstream corpus](https://github.com/ionicbond12203/lhdn_corpus)
 4. From the project directory, install dependencies, cache the reranker, build the index, and launch:
 
 ```powershell
 uv sync --locked --extra rerank
 uv run --extra rerank hf download cross-encoder/ms-marco-MiniLM-L6-v2 --include "*.json" "*.txt" "model.safetensors"
-uv run --extra rerank python ingest.py
+uv run --extra rerank python scripts/ingest.py
 uv run --extra rerank streamlit run app.py --server.address 127.0.0.1
 ```
 
-For baseline alone, omit `--extra rerank` and the Hugging Face download. The 8B index lives in `data/chroma_qwen8b`. To replace only this demo index, run `uv run --extra rerank python ingest.py --rebuild`. Existing 4B vectors are kept separately.
+For baseline alone, omit `--extra rerank` and the Hugging Face download. The 8B index lives in `data/chroma_qwen8b`. To replace only this demo index, run `uv run --extra rerank python scripts/ingest.py --rebuild`. Existing 4B vectors are kept separately.
 
 ## Four questions tested in Streamlit
 
@@ -39,11 +43,11 @@ The tested models were `gemini-3.5-flash-lite`, `text-embedding-qwen3-embedding-
 ## Evaluation
 
 ```powershell
-uv run --extra rerank python evaluate.py
+uv run --extra rerank python scripts/evaluate.py
 uv run --extra rerank python -m unittest discover -s tests
 ```
 
-Use `python evaluate.py --baseline-only` with the project interpreter when the reranker is unavailable. The evaluation unloads the current LM Studio model to measure a fresh load. All six reviewed questions participate. The scores measure whether labelled PDF pages were retrieved. Answer accuracy requires separate inspection.
+Use `python scripts/evaluate.py --baseline-only` with the project interpreter when the reranker is unavailable. The evaluation unloads the current LM Studio model to measure a fresh load. All six reviewed questions participate. The scores measure whether labelled PDF pages were retrieved. Answer accuracy requires separate inspection.
 
 | Six-question run | Page Recall@4 | MRR@4 | Mean retrieval time |
 |---|---:|---:|---:|
@@ -56,4 +60,4 @@ The dense top ten covered all labelled pages (candidate Recall@10 1.000). Rerank
 
 Local mode uses short passages and a 4,096-token context. Cloud mode can send public questions and retrieved text to Google, and public search terms to Tavily. A retrieved passage can be a poor match or omit part of a table. Check its official PDF page and the applicable assessment year. This is an educational demo with a small, dated corpus.
 
-See [BACKEND_GUIDE.md](BACKEND_GUIDE.md) for the code walkthrough and troubleshooting.
+See [the backend guide](docs/BACKEND_GUIDE.md) for the code walkthrough and troubleshooting.

@@ -7,8 +7,8 @@ from pathlib import Path
 import streamlit as st
 from langgraph.errors import GraphRecursionError
 
-from agent import cloud_answer, local_answer
-from lm_studio import catalog, loaded, select_model
+from lhdn_rag.agents import cloud_answer, local_answer
+from lhdn_rag.providers.lm_studio import catalog, loaded, select_model
 
 st.set_page_config(page_title="LHDN research demo")
 st.title("LHDN research demo")
@@ -18,6 +18,7 @@ with st.sidebar:
     mode = st.radio("LLM mode", ["Google Gemini — Agentic RAG", "Local Qwen — Two-step RAG"])
     strategy = st.radio("Retrieval strategy", ["Baseline RAG", "RAG + Cross-Encoder Reranking"])
     local = mode.startswith("Local")
+    # Only the Gemini path accepts the web-search preference.
     if not local:
         st.session_state.allow_web = st.toggle(
             "🌐 Allow web search", value=st.session_state.get("allow_web", True), key="web_search_toggle",
@@ -78,6 +79,7 @@ def show_turn(turn, turn_number):
         st.caption(f"{turn['model']} · {turn['strategy']}")
         if turn["sources"]:
             show_sources(turn["sources"], turn_number)
+        # These entries show tools that actually ran for this answer.
         if turn["calls"]:
             with st.expander("Executed tools"):
                 for call in turn["calls"]:

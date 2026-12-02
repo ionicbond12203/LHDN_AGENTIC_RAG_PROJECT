@@ -3,9 +3,10 @@ import unittest
 
 from langchain_core.documents import Document
 
-from evaluate import metrics
-from rag import pdf_sources, ruling_scope
-from tools import official_url
+from scripts.evaluate import metrics
+from lhdn_rag.retrieval.filters import ruling_scope
+from lhdn_rag.retrieval.retriever import pdf_sources
+from lhdn_rag.tools.web_search import official_url
 
 
 class DemoTests(unittest.TestCase):
@@ -23,6 +24,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(ruling_scope("individual tax")["$and"][1], {"status": "active"})
 
     def test_page_metrics_count_distinct_pages(self):
+        # Two hits on page 5 still cover only one of the two expected pages.
         docs = [Document(page_content="passage", metadata={"pr_id": "other", "page": 6}),
                 Document(page_content="one", metadata={"pr_id": "PR_2022_05", "page": 5}),
                 Document(page_content="two", metadata={"pr_id": "PR_2022_05", "page": 5})]
@@ -35,4 +37,5 @@ class DemoTests(unittest.TestCase):
         source = pdf_sources([doc])[0]
         self.assertTrue(official_url(source["url"]))
         self.assertTrue(source["url"].endswith("#page=5"))
+        # An official-looking prefix can belong to a different domain.
         self.assertFalse(official_url("https://hasil.gov.my.example.org"))

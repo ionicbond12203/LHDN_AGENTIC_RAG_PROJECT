@@ -1,12 +1,10 @@
-"""The two functions the Gemini agent can call."""
 import os
-from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from langchain.tools import ToolRuntime, tool
+from langchain.tools import tool
 
-from rag import passages, pdf_sources, retrieve
+from lhdn_rag.retrieval.retriever import passages
 
 DOMAINS = ["hasil.gov.my", "mof.gov.my"]
 
@@ -15,30 +13,11 @@ def official_url(url):
     try:
         parts = urlsplit(url)
         host = parts.hostname or ""
+        # The dot boundary allows official subdomains while excluding lookalike hostnames.
         return (parts.scheme == "https" and not parts.username and parts.port in (None, 443)
                 and any(host == domain or host.endswith("." + domain) for domain in DOMAINS))
     except ValueError:
         return False
-
-
-@tool(response_format="content_and_artifact")
-def search_tax_documents(query: str, runtime: ToolRuntime[dict], pr_id: str = "",
-                         status: Literal["active", "superseded", "all"] = "active",
-                         page: int | None = None):
-    """Find passages in English Public Rulings. Supply pr_id as PR_YYYY_NN.
-    To reread a known physical PDF page, supply both pr_id and page.
-    """
-    try:
-        # An edition named in the current question takes priority over the model's tool argument.
-        edition = runtime.context.get("edition") or pr_id or None
-        if page is not None and (not edition or page < 1):
-            return "For a page lookup, supply the ruling ID and a positive physical PDF page.", []
-        # The UI sets the retrieval strategy in the agent's runtime context.
-        docs = retrieve(query, runtime.context["enhanced"], edition, status, page)
-    except (RuntimeError, httpx.RequestError) as error:
-        return f"Local retrieval unavailable ({type(error).__name__}).", []
-    sources = pdf_sources(docs)
-    return passages(sources) or "No matching PDF passages.", sources
 
 
 @tool(response_format="content_and_artifact")
@@ -57,6 +36,7 @@ def web_search(query: str):
         return "Tavily is unreachable.", []
     if response.is_error:
         return f"Tavily returned HTTP {response.status_code}.", []
+    # Check each returned URL as well as asking Tavily to restrict the search domains.
     sources = [{"title": row["title"], "url": row["url"], "text": row["content"][:1500]}
                for row in response.json()["results"]
                if row.get("title") and row.get("content") and official_url(row.get("url", ""))]
