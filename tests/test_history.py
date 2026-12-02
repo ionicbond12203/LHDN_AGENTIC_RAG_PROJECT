@@ -91,6 +91,35 @@ class HistoryTests(unittest.TestCase):
         reopened.sidebar.button(key=f"chat-{keep}").click().run()
         self.assertIn("Keep me", [element.value for element in reopened.text])
 
+    def test_labour_chat_keeps_its_corpus_and_sources_when_reopened(self):
+        self.answer.return_value = {**ANSWER, "sources": [{
+            "title": "Employment Act 1955",
+            "law_id": "ACT_265",
+            "citation": "Act 265",
+            "jurisdiction": "Peninsular Malaysia and Labuan",
+            "version_as_of": "2023-08-01",
+            "effective_from": "",
+            "page": 52,
+            "url": "https://lom.agc.gov.my/act.pdf#page=52",
+            "text": "Example working-hours provision.",
+        }]}
+        app = self.new_app().run()
+        app.sidebar.radio(key="corpus-new").set_value("labour").run()
+        self.ask(app, "What is the ordinary workweek in Penang?")
+        chat_id = app.session_state.conversation_id
+        self.assertEqual(self.answer.call_args.kwargs["corpus"], "labour")
+        self.assertEqual(read_history(chat_id)[1][0]["corpus"], "labour")
+
+        reopened = self.new_app().run()
+        self.assertEqual(reopened.sidebar.radio(key="corpus-new").value, "tax")
+        reopened.sidebar.button(key=f"chat-{chat_id}").click().run()
+        self.assertEqual(reopened.sidebar.radio(key=f"corpus-{chat_id}").value, "labour")
+        self.assertTrue(reopened.sidebar.radio(key=f"corpus-{chat_id}").proto.disabled)
+        self.assertIn("Act 265 · PDF page 52 · Peninsular Malaysia and Labuan · as at 2023-08-01",
+                      [item.value for item in reopened.caption])
+        self.ask(reopened, "Which section supports that?")
+        self.assertEqual(self.answer.call_args.kwargs["corpus"], "labour")
+
     def test_rerun_upgrades_cached_history_and_preserves_open_chat(self):
         app = self.new_app().run()
         self.ask(app, "Original question")

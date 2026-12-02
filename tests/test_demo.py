@@ -1,6 +1,7 @@
 """Small offline checks. The live evaluation uses the actual 8B index separately."""
 import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -10,7 +11,7 @@ from langchain_core.documents import Document
 from config import QUERY_TASK
 from evaluate import metrics
 from retrieval import bm25_search, pdf_sources, retrieve, ruling_scope
-from tools import official_url
+from tools import LABOUR_DOMAINS, official_url, web_search
 
 
 class DemoTests(unittest.TestCase):
@@ -83,3 +84,16 @@ class DemoTests(unittest.TestCase):
         self.assertTrue(source["url"].endswith("#page=5"))
         # An official-looking prefix can belong to a different domain.
         self.assertFalse(official_url("https://hasil.gov.my.example.org"))
+
+    def test_labour_web_search_filters_out_tax_and_lookalike_sources(self):
+        official = "https://lom.agc.gov.my/law.pdf"
+        urls = [official, "https://www.hasil.gov.my/ruling.pdf", "https://jtksm.gov.my.example.org/rule.pdf"]
+        with patch.dict("os.environ", {"TAVILY_API_KEY": "test-key"}), patch("tools.httpx.Client") as client:
+            post = client.return_value.__enter__.return_value.post
+            post.return_value.is_error = False
+            post.return_value.json.return_value = {
+                "results": [{"url": url, "title": "Example", "content": "Example passage"} for url in urls],
+            }
+            _, sources = web_search.func("employment law", SimpleNamespace(context={"corpus": "labour"}))
+        self.assertEqual(post.call_args.kwargs["json"]["include_domains"], LABOUR_DOMAINS)
+        self.assertEqual([source["url"] for source in sources], [official])

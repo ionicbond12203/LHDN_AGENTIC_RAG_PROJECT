@@ -1,0 +1,62 @@
+[
+  {
+    "question": "What is the ordinary weekly working-hours limit in Penang under Act 265, excluding special shift rules?",
+    "law_id": "ACT_265",
+    "pages": [52],
+    "label_basis": "Section 60A(1)(d) sets the ordinary weekly limit."
+  },
+  {
+    "question": "Under the Employment Act First Schedule, which overtime-pay subsection is excluded for an office clerk earning RM5,000 per month in Kuala Lumpur?",
+    "law_id": "ACT_265",
+    "pages": [107],
+    "label_basis": "First Schedule paragraph 1A lists section 60A(3) and other exclusions for wages above RM4,000."
+  },
+  {
+    "question": "Which order extends the Employment Act to Labuan, and when did that order come into operation?",
+    "law_id": "LABUAN_2000",
+    "pages": [1],
+    "label_basis": "Paragraphs 1 and 2 give the commencement date and extend the Employment Act 1955 to Labuan."
+  },
+  {
+    "question": "Under the Minimum Wages Order 2024, what minimum monthly wage applies from 1 August 2025 to an otherwise eligible worker at a business with three employees in Kuala Lumpur?",
+    "law_id": "MIN_WAGES_2024",
+    "pages": [8],
+    "label_basis": "The English text of paragraph 5 sets the rate and describes the employers it applies to."
+  },
+  {
+    "question": "Under the Employment (Termination and Lay-Off Benefits) Regulations, what is the minimum termination benefit per year for an eligible employee with six continuous years of service?",
+    "law_id": "TERMINATION_1980",
+    "pages": [5],
+    "label_basis": "Regulation 6(1)(c) specifies the minimum annual rate for service of five years or more."
+  },
+  {
+    "question": "What minimum paid annual leave do the Part-Time Employees Regulations give a covered part-time employee in Selangor with one year of continuous service?",
+    "law_id": "PART_TIME_2010",
+    "pages": [3],
+    "label_basis": "Regulation 7(1)(a) specifies the minimum annual leave for service of less than two years."
+  },
+  {
+    "question": "Do the Employment (Termination and Lay-Off Benefits) Regulations apply to workers covered by the Part-Time Employees Regulations 2010?",
+    "law_id": "TERMINATION_AMENDMENT_2011",
+    "pages": [6],
+    "label_basis": "The 2011 amendment inserts regulation 1A, which expressly excludes these part-time workers."
+  },
+  {
+    "question": "How did Act A1748 change the definition of contract of service for minimum wages?",
+    "law_id": "ACT_A1748",
+    "pages": [3],
+    "label_basis": "Section 2 substitutes a definition that refers to the Employment Act 1955 and the Sabah and Sarawak labour ordinances."
+  },
+  {
+    "question": "When did the National Wages Consultative Council (Amendment) Act 2025, Act A1748, come into operation?",
+    "law_id": "A1748_COMMENCEMENT_2025",
+    "pages": [2],
+    "label_basis": "The ministerial commencement notice appoints 1 August 2025."
+  },
+  {
+    "question": "学徒最低工资是多少？",
+    "law_id": "KESUMA_APPRENTICESHIP_2025",
+    "pages": [1],
+    "label_basis": "Paragraph 2 of the ministry statement explains that minimum-wage protections extend to workers on apprenticeship contracts."
+  }
+]

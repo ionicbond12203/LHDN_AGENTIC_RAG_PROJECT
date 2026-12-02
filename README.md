@@ -1,6 +1,6 @@
-# LHDN Tax Research Assistant
+# Malaysian Tax and Labour Law Research Demo
 
-Ask questions about six English-language Malaysian income tax Public Rulings, then open the cited PDF pages to check the evidence. Choose Gemini for follow-up questions and optional searches of official websites, or use local Qwen to answer from the indexed PDFs offline.
+Start a chat in **Tax** for six English-language LHDN income tax Public Rulings, or in **Labour** for private-sector employment law in Peninsular Malaysia and Labuan and the federal Minimum Wages Order. Open the cited PDF pages to check the evidence. Choose Gemini for follow-up questions and optional searches of official websites, or use local Qwen to answer from the indexed PDFs offline.
 
 | Choice | What runs |
 |---|---|
@@ -30,7 +30,18 @@ uv run --extra rerank python ingest.py
 uv run --extra rerank streamlit run app.py --server.address 127.0.0.1
 ```
 
-Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. Both reuse the text and vectors in the 8B Chroma index at `data/chroma_qwen8b`. To replace the index, run `uv run python ingest.py --rebuild`. Existing 4B vectors are kept separately.
+Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. The tax index is at `data/chroma_qwen8b`. To replace it, run `uv run python ingest.py --rebuild`. Existing 4B vectors are kept separately.
+
+## Labour corpus
+
+The nine official source PDFs live in `data/labour_corpus/raw/en`, with an independent Chroma index at `data/chroma_labour_qwen8b`. The [labour manifest](metadata/labour_laws.csv) records filenames, official download URLs, territorial scope, version dates and SHA-256 hashes. On a fresh checkout, download each PDF from the manifest and save it under its listed filename. The collection includes the 2011 gazette on the part-time exclusion from termination benefits. For apprenticeship minimum wages, it includes Act A1748, its commencement notice, and the human resources ministry's explanation.
+
+```powershell
+uv run python ingest.py --corpus labour
+uv run python evaluate.py --corpus labour --skip-reranker
+```
+
+After a reviewed change to the labour corpus, rerun ingestion with `--corpus labour --rebuild`. In Streamlit, choose **New chat → Labour**. The corpus is saved with the conversation. The local labour collection covers the Employment Act 1955, the Labuan extension order, federal minimum wages, termination and lay-off benefits, and part-time employment. Sabah and Sarawak's separate labour ordinances are outside the local collection.
 
 ## Chat history
 
@@ -71,6 +82,6 @@ In a subsequent run with the 8B embedder already loaded, baseline and hybrid bot
 
 ## Limits
 
-The local index covers six reviewed editions, including superseded rulings. Check the edition status, the applicable assessment year and the original PDF page, especially when a passage includes part of a table. Local Qwen uses short excerpts within a 4,096-token context. In cloud mode, Gemini receives the question and retrieved evidence, and Tavily receives search terms when web search runs.
+The local tax index covers six reviewed editions, including superseded rulings. Check the edition status, the applicable assessment year and the original PDF page, especially when a passage includes part of a table. For labour law, check the jurisdiction, effective date and exceptions against the cited provision. Local Qwen uses short excerpts within a 4,096-token context. In cloud mode, Gemini receives the question and retrieved evidence, and Tavily receives search terms when web search runs.
 
 See [the backend guide](docs/BACKEND_GUIDE.md) for the code walkthrough and troubleshooting.

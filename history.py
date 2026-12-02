@@ -3,8 +3,9 @@
 import json
 import sqlite3
 from contextlib import closing, contextmanager
+from typing import NotRequired
 
-from config import ROOT, Answer
+from config import ROOT, Answer, Corpus
 
 HISTORY_DB = ROOT / "data/chat_history.sqlite3"
 
@@ -12,6 +13,7 @@ HISTORY_DB = ROOT / "data/chat_history.sqlite3"
 class Turn(Answer):
     question: str
     strategy: str
+    corpus: NotRequired[Corpus]
 
 
 @contextmanager

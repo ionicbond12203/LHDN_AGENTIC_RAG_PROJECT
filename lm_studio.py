@@ -98,6 +98,6 @@ def embedding_client(instance_id: str) -> OpenAIEmbeddings:
                             timeout=180, http_client=httpx.Client(trust_env=False))
 
 
-def embed_question(client: OpenAIEmbeddings, question: str) -> list[float]:
+def embed_question(client: OpenAIEmbeddings, question: str, instruction: str = QUERY_TASK) -> list[float]:
     # Qwen expects this instruction format for search questions. Ingestion embeds raw PDF chunks.
-    return client.embed_query(f"Instruct: {QUERY_TASK}\nQuery:{question}")
+    return client.embed_query(f"Instruct: {instruction}\nQuery:{question}")

@@ -20,9 +20,7 @@ from rag import local_answer
 if not hasattr(history, "delete_conversation"):
     reload(history)
 
-st.set_page_config(page_title="LHDN research demo")
-st.title("LHDN research demo")
-st.caption("Educational tax information. Use public questions and check the official sources.")
+st.set_page_config(page_title="Malaysia research demo")
 
 st.session_state.setdefault("conversation_id", None)
 try:
@@ -106,6 +104,11 @@ with st.sidebar:
                                          key=f"request-delete-{saved_id}", type="tertiary"):
                                 st.session_state.pending_delete = (saved_id, title)
     st.divider()
+    saved_corpus = turns[0].get("corpus", "tax") if turns else "tax"
+    corpus = st.radio("Corpus", ["tax", "labour"], format_func={"tax": "Tax", "labour": "Labour"}.get,
+                      index=int(saved_corpus == "labour"), key=f"corpus-{conversation_id or 'new'}",
+                      disabled=bool(turns), horizontal=True, help="Start a new chat to change corpus.")
+    labour = corpus == "labour"
     mode = st.radio("LLM mode", ["Google Gemini — Agentic RAG", "Local Qwen — Two-step RAG"])
     reranking = "RAG + Cross-Encoder Reranking"
     hybrid_search = "Hybrid RAG (BM25 + Vector)"
@@ -125,10 +128,24 @@ with st.sidebar:
     except Exception:
         st.caption("LM Studio status unavailable. Check the loopback server.")
     st.markdown("**Example questions**")
-    for example in ["How does PR 5/2022 define aggregate income?",
-                    "Under PR 4/2024, how are gifts of money to the government treated?",
-                    "Where does PR 3/2023 discuss the departure levy rebate?"]:
+    examples = (
+        ["What is the ordinary weekly working-hours limit in Penang under Act 265?",
+         "Which order extends the Employment Act to Labuan?",
+         "What is the minimum monthly wage for an eligible worker in Kuala Lumpur from 1 August 2025?"]
+        if labour else
+        ["How does PR 5/2022 define aggregate income?",
+         "Under PR 4/2024, how are gifts of money to the government treated?",
+         "Where does PR 3/2023 discuss the departure levy rebate?"]
+    )
+    for example in examples:
         st.caption(example)
+
+if labour:
+    st.title("Malaysia labour law demo")
+    st.caption("Peninsular Malaysia and Labuan employment law · Federal minimum wages")
+else:
+    st.title("LHDN research demo")
+    st.caption("Educational tax information. Use public questions and check the official sources.")
 
 if pending_delete := st.session_state.get("pending_delete"):
     confirm_delete(*pending_delete)
@@ -149,6 +166,13 @@ def show_sources(sources, turn_key):
                 st.html(f"<strong>{number}. {escape(source['title'])}</strong>")
                 if "pr_id" in source:
                     st.caption(f"{source['pr_id']} · PDF page {source['page']} · {source['status']} · issued {source['issue_date']}")
+                elif "law_id" in source:
+                    details = [source["citation"], f"PDF page {source['page']}", source["jurisdiction"]]
+                    if source["version_as_of"]:
+                        details.append(f"as at {source['version_as_of']}")
+                    if source["effective_from"]:
+                        details.append(f"commencement {source['effective_from']}")
+                    st.caption(" · ".join(details))
                 with st.container(horizontal=True, vertical_alignment="center"):
                     st.link_button("Open official source", url, key=f"{key}-link")
                     label = "Show excerpt" if len(excerpts) == 1 else f"Show {len(excerpts)} excerpts"
@@ -180,7 +204,8 @@ for turn_number, turn in enumerate(turns):
 
 if local:
     st.caption("Local mode answers one standalone question at a time from the indexed PDFs.")
-question = st.chat_input("Ask a public question about a Malaysian Public Ruling", max_chars=600,
+question_placeholder = "Ask about a Malaysian employment law" if labour else "Ask a public question about a Malaysian Public Ruling"
+question = st.chat_input(question_placeholder, max_chars=600,
                          key=f"question-{conversation_id or 'new'}")
 if question := (question or "").strip():
     message = st.empty()
@@ -188,17 +213,18 @@ if question := (question or "").strip():
         enhanced = strategy == reranking
         hybrid = strategy == hybrid_search
         if local:
-            result = local_answer(question, enhanced, progress=message.info, hybrid=hybrid)
+            result = local_answer(question, enhanced, progress=message.info, hybrid=hybrid, corpus=corpus)
         else:
             message.info("Gemini is researching your question…")
             result = cloud_answer(question, enhanced, history=turns,
-                                  allow_web=st.session_state.allow_web, hybrid=hybrid)
+                                  allow_web=st.session_state.allow_web, hybrid=hybrid, corpus=corpus)
     except GraphRecursionError:
-        st.warning("The agent reached its step limit. Try naming one Public Ruling and asking one specific question.")
+        document = "law" if labour else "Public Ruling"
+        st.warning(f"The agent reached its step limit. Try naming one {document} and asking one specific question.")
     except TypeError as error:
         # This signature error usually means the running process still has the older backend loaded.
-        if "cloud_answer() got an unexpected keyword argument 'allow_web'" in str(error):
-            st.error("This Streamlit server is running an older chat backend. Restart the app to use the web search toggle.")
+        if any(f"unexpected keyword argument '{option}'" in str(error) for option in ("allow_web", "corpus")):
+            st.error("This Streamlit server is running an older chat backend. Restart the app to load the updated backend.")
         else:
             frame = traceback.extract_tb(error.__traceback__)[-1]
             st.error(f"Chat request failed with TypeError in {Path(frame.filename).name}:{frame.lineno} ({frame.name}).")
@@ -213,6 +239,8 @@ if question := (question or "").strip():
     else:
         saved_id = conversation_id or uuid4().hex
         completed_turn = {**result, "question": question, "strategy": strategy}
+        if labour:
+            completed_turn["corpus"] = corpus
         try:
             history.save_turns(saved_id, [completed_turn], create=conversation_id is None)
         except (OSError, sqlite3.Error):

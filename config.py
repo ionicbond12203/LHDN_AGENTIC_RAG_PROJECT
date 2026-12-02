@@ -2,7 +2,7 @@
 
 import os
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from dotenv import load_dotenv
 
@@ -20,6 +20,14 @@ RERANKER = "cross-encoder/ms-marco-MiniLM-L6-v2"
 CHUNK_SIZE, OVERLAP = 1100, 180
 RULINGS = ROOT / "metadata/rulings.csv"
 GOLDEN_QUESTIONS = ROOT / "evaluation/golden_questions.json"
+
+Corpus = Literal["tax", "labour"]
+LABOUR_QUERY_TASK = "Given a Malaysian employment law question, retrieve official statutory passages that answer it."
+LABOUR_INDEX = ROOT / "data/chroma_labour_qwen8b"
+LABOUR_COLLECTION = "labour_qwen8b_en"
+LABOUR_PDFS = ROOT / "data/labour_corpus/raw/en"
+LABOUR_LAWS = ROOT / "metadata/labour_laws.csv"
+LABOUR_QUESTIONS = ROOT / "evaluation/labour_questions.json"
 
 
 class Answer(TypedDict):
