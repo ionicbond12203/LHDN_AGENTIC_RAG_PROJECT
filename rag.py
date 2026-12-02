@@ -18,6 +18,7 @@ RERANKER = "cross-encoder/ms-marco-MiniLM-L6-v2"
 def named_ruling(text: str) -> str | None:
     match = re.search(r"\b(?:PR|public ruling)\s*(?:no\.?\s*)?(\d{1,2})\s*/\s*(\d{4})\b", text, re.I)
     if match:
+        # Normalize citations such as PR 4/2024 to the ID stored in the index.
         return f"PR_{match[2]}_{int(match[1]):02d}"
     return None
 
@@ -48,6 +49,7 @@ def dense_search(question: str, k: int, pr_id: str | None = None, status: str = 
     vector = embed_question(embedding_client(instance), question)
     if len(vector) != info["dimension"]:
         raise RuntimeError("Embedding dimension changed. Rebuild the 8B index.")
+    # Search with the vector already created above. A missing collection signals an incomplete index.
     store = Chroma(collection_name=COLLECTION, persist_directory=str(INDEX),
                    create_collection_if_not_exists=False)
     return store.similarity_search_by_vector(vector, k=k, filter=ruling_scope(question, pr_id, status, page))
@@ -64,6 +66,7 @@ def load_reranker():
 
 
 def release_reranker():
+    # Drop the cached CPU model and collect unused objects before local generation.
     load_reranker.cache_clear()
     gc.collect()
 
@@ -72,6 +75,7 @@ def rerank(question: str, documents: list[Document]) -> list[Document]:
     if not documents:
         return []
     model = load_reranker()
+    # A cross-encoder reads the question and candidate together to score their relevance.
     pairs = [(question, doc.page_content) for doc in documents]
     scores = model.predict(pairs, batch_size=4, show_progress_bar=False)
     return [doc for _, doc in sorted(zip(scores, documents), key=lambda item: item[0], reverse=True)[:4]]
@@ -84,6 +88,7 @@ def retrieve(question: str, enhanced: bool = False, pr_id: str | None = None, st
 
 
 def pdf_sources(documents):
+    # Keep the original chunk text and link directly to the cited physical PDF page.
     sources = []
     for doc in documents:
         meta = doc.metadata
@@ -95,6 +100,7 @@ def pdf_sources(documents):
 
 
 def passages(sources, limit=1100):
+    # Limit each excerpt sent to the model. Source cards can still show the original text.
     lines = []
     for source in sources:
         label = source["title"]

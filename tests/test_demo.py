@@ -10,12 +10,14 @@ from tools import official_url
 
 class DemoTests(unittest.TestCase):
     def test_page_lookup_is_scoped_to_one_edition(self):
+        # The same page number can occur in many rulings. A page lookup needs an edition.
         self.assertEqual(ruling_scope("follow-up", "PR_2026_05", page=25),
                          {"$and": [{"lang": "en"}, {"pr_id": "PR_2026_05"}, {"page": 25}]})
         with self.assertRaises(ValueError):
             ruling_scope("follow-up", page=25)
 
     def test_named_ruling_includes_historical_editions(self):
+        # Explicit citations can target superseded rulings. General queries default to active ones.
         self.assertEqual(ruling_scope("Under PR 4/2024, what changed?"),
                          {"$and": [{"lang": "en"}, {"pr_id": "PR_2024_04"}]})
         self.assertEqual(ruling_scope("individual tax")["$and"][1], {"status": "active"})

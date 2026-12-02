@@ -39,6 +39,7 @@ with st.sidebar:
                     "Where does PR 3/2023 discuss the departure levy rebate?"]:
         st.caption(example)
 
+# Streamlit reruns this script after widget interactions. Session state keeps each user's chat.
 st.session_state.setdefault("turns", [])
 
 
@@ -52,6 +53,7 @@ def show_sources(sources, turn_number):
         for number, (url, group) in enumerate(by_url.items(), 1):
             source = group[0]
             excerpts = list(dict.fromkeys(item["text"] for item in group if item["text"]))
+            # Include the turn number so repeated sources in different turns get distinct widget keys.
             key = f"source-{turn_number}-{number}"
             with st.container(border=True, gap="small"):
                 st.html(f"<strong>{number}. {escape(source['title'])}</strong>")
@@ -98,10 +100,12 @@ if question and question.strip():
             message.info("Gemini is researching your question…")
             result = cloud_answer(question.strip(), enhanced, history=st.session_state.turns,
                                   allow_web=st.session_state.allow_web)
+        # Save the completed turn before rerunning so it appears in the history above.
         st.session_state.turns.append({**result, "question": question.strip(), "strategy": strategy})
     except GraphRecursionError:
         st.warning("The agent reached its step limit. Try naming one Public Ruling and asking one specific question.")
     except TypeError as error:
+        # This signature error usually means the running process still has the older backend loaded.
         if "cloud_answer() got an unexpected keyword argument 'allow_web'" in str(error):
             st.error("This Streamlit server is running an older chat backend. Restart the app to use the web search toggle.")
         else:

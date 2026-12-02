@@ -23,6 +23,7 @@ def load_chunks():
     with (ROOT / "rulings.csv").open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
             path = corpus / "data/raw/en" / f"{row['pr_id']}_en.pdf"
+            # Match the reviewed PDF bytes so the stored edition and page references stay valid.
             with path.open("rb") as pdf:
                 if hashlib.file_digest(pdf, "sha256").hexdigest() != row["sha256"]:
                     raise ValueError(f"Review the changed PDF for {row['pr_id']} before indexing.")
@@ -30,6 +31,7 @@ def load_chunks():
             for doc in documents:
                 doc.metadata = {**row, "page": doc.metadata["page"] + 1}
             pages += len(documents)
+            # Split each page independently so every chunk can cite a single physical page.
             chunks.extend(splitter.split_documents(documents))
     return chunks, pages
 
@@ -39,6 +41,7 @@ def build_index(rebuild=False):
         chunks, pages = load_chunks()
         key, instance = ensure_model("embedding")
         client = embedding_client(instance)
+        # Record the vector length returned by the model for compatibility checks at query time.
         dimension = len(embed_question(client, "Malaysian Public Rulings"))
         print(f"{key}: {dimension} dimensions, {pages} pages, {len(chunks)} chunks", flush=True)
         info = {"model": key, "dimension": dimension, "instruction": QUERY_TASK,
@@ -54,6 +57,7 @@ def build_index(rebuild=False):
         INFO.unlink(missing_ok=True)
         # A failed build has no completion marker. Start that collection afresh.
         store.reset_collection()
+        # Chroma embeds the raw PDF text in small batches. Qwen's instruction is for queries.
         for start in range(0, len(chunks), 4):
             group = chunks[start:start + 4]
             store.add_documents(group, ids=[str(start + i) for i in range(len(group))])

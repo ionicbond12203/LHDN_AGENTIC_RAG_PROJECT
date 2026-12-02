@@ -28,6 +28,7 @@ def model_slot():
 
 
 def native(method: str, path: str, **kwargs) -> dict:
+    # Use the native API to manage models. Inference clients use the separate /v1 endpoints.
     with httpx.Client(trust_env=False, timeout=5 if method == "GET" else 180) as client:
         response = client.request(method, BASE + "/api/v1/models" + path,
                                   headers={"Authorization": "Bearer " + TOKEN}, **kwargs)
@@ -45,8 +46,10 @@ def loaded(models):
 
 
 def unload_all():
+    # Unload uses the running instance ID. Loading uses the downloaded model key.
     for _, instance in loaded(catalog()):
         native("POST", "/unload", json={"instance_id": instance["id"]})
+    # Wait for the catalog to report an empty slot before another model can load.
     for _ in range(20):
         if not loaded(catalog()):
             return
@@ -77,6 +80,7 @@ def ensure_model(role: str) -> tuple[str, str]:
     current = loaded(models)
     if len(current) == 1 and current[0][0] == key:
         instance = current[0][1]
+        # Reuse a running generator only when it has the demo's expected context length.
         if role == "embedding" or instance["config"].get("context_length") == 4096:
             return key, instance["id"]
     unload_all()  # Includes verifying an empty catalog before every load.
@@ -99,4 +103,5 @@ def embedding_client(instance_id: str) -> OpenAIEmbeddings:
 
 
 def embed_question(client: OpenAIEmbeddings, question: str) -> list[float]:
+    # Qwen expects this instruction format for search questions. Ingestion embeds raw PDF chunks.
     return client.embed_query(f"Instruct: {QUERY_TASK}\nQuery:{question}")

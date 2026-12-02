@@ -29,9 +29,11 @@ def search_tax_documents(query: str, runtime: ToolRuntime[dict], pr_id: str = ""
     To reread a known physical PDF page, supply both pr_id and page.
     """
     try:
+        # An edition named in the current question takes priority over the model's tool argument.
         edition = runtime.context.get("edition") or pr_id or None
         if page is not None and (not edition or page < 1):
             return "For a page lookup, supply the ruling ID and a positive physical PDF page.", []
+        # The UI sets the retrieval strategy in the agent's runtime context.
         docs = retrieve(query, runtime.context["enhanced"], edition, status, page)
     except (RuntimeError, httpx.RequestError) as error:
         return f"Local retrieval unavailable ({type(error).__name__}).", []
@@ -46,6 +48,7 @@ def web_search(query: str):
     if not key:
         return "Tavily is unavailable. Configure TAVILY_API_KEY.", []
     try:
+        # Request source snippets so Gemini can write its answer from the returned evidence.
         with httpx.Client(timeout=25) as client:
             response = client.post("https://api.tavily.com/search", headers={"Authorization": "Bearer " + key},
                                    json={"query": query, "include_domains": DOMAINS, "max_results": 3,

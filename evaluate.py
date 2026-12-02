@@ -22,6 +22,7 @@ def evaluate(baseline_only=False):
     labels = json.loads((ROOT / "evaluation/golden_questions.json").read_text(encoding="utf-8"))
     print(f"Dataset: {len(labels)} questions", flush=True)
     with model_slot():
+        # Measure the embedder's cold load separately from per-question retrieval.
         unload_all()
         start = perf_counter()
         ensure_model("embedding")
@@ -37,6 +38,7 @@ def evaluate(baseline_only=False):
             rows, candidate_recalls, rerank_times = [], [], []
             for index, label in enumerate(labels, 1):
                 start = perf_counter()
+                # Use the same question and edition filters for both strategies.
                 candidates = dense_search(label["question"], 10 if enhanced else 4,
                                           label.get("scope_pr_id"), label.get("status", "active"))
                 after_dense = perf_counter()
@@ -44,6 +46,7 @@ def evaluate(baseline_only=False):
                 elapsed = perf_counter() - start
                 recall, rr = metrics(top, label)
                 rows.append((recall, rr, elapsed))
+                # Candidate recall shows which labelled pages were available before reranking.
                 candidate_recalls.append(metrics(candidates, label)[0])
                 rerank_times.append(start + elapsed - after_dense)
                 print(f"  Q{index}: Recall@4={recall:.2f}, RR@4={rr:.2f}, {elapsed:.2f} s", flush=True)

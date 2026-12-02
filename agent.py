@@ -31,6 +31,7 @@ def cloud_answer(question: str, enhanced: bool = False, history=(), *, allow_web
     if allow_web:
         tools.append(web_search)
         search_instruction = "Use web_search for current information or missing local evidence. Use public keywords."
+    # The middleware caps tool calls. The invocation below also caps the agent's graph steps.
     agent = create_agent(gemini_model(), tools, context_schema=dict,
                          middleware=[ToolCallLimitMiddleware(run_limit=3)],
                          system_prompt=GROUNDING + "\n" + search_instruction + """
@@ -42,6 +43,7 @@ Respond in the language of the user's latest question.
 For a question about a historical edition, answer from that edition and label it superseded.
 Once a passage answers the question, give a short answer immediately. Use at most three tool calls.""")
     messages = []
+    # Keep enough history for follow-ups, including the ruling and page the agent may need to reread.
     for turn in history[-2:]:
         pages = dict.fromkeys(f"{s['pr_id']} p.{s['page']}" for s in turn.get("sources", []) if "pr_id" in s)
         previous_answer = turn["answer"][:700]
@@ -49,6 +51,7 @@ Once a passage answers the question, give a short answer immediately. Use at mos
             previous_answer += "\nPreviously retrieved PDF pages: " + ", ".join(pages)
         messages.extend([("user", turn["question"][:500]), ("assistant", previous_answer)])
     messages.append(("user", question))
+    # Gemini runs remotely, but its PDF search tool uses the shared LM Studio embedder.
     with model_slot():
         state = agent.invoke({"messages": messages}, context={"enhanced": enhanced, "edition": named_ruling(question)},
                              config={"recursion_limit": 24, "max_concurrency": 1})
@@ -70,6 +73,7 @@ def local_answer(question: str, enhanced: bool = False, progress=print) -> dict:
         release_reranker()
         if not sources:
             return {"answer": NO_EVIDENCE, "sources": [], "calls": [], "model": "No generation"}
+        # Keep the lock through cleanup so the next request can safely load its own model.
         try:
             progress("Loading local Qwen with a 4096-token context…")
             key, instance = ensure_model("generation")
@@ -77,6 +81,7 @@ def local_answer(question: str, enhanced: bool = False, progress=print) -> dict:
                                reasoning_effort="none", temperature=0, max_tokens=512,
                                timeout=240, max_retries=0)
             progress("Generating from the retrieved passages…")
+            # Short excerpts leave room for the question and answer in Qwen's context window.
             response = model.invoke([("system", GROUNDING), ("user", f"Evidence:\n{passages(sources, 650)}\n\nQuestion: {question}")])
             answer = response.text.strip()
             if not answer:
