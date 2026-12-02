@@ -1,6 +1,6 @@
-# LHDN interview demo
+# LHDN Tax Research Assistant
 
-Ask a public question about six English Malaysian income tax Public Rulings. The default path is a Gemini agent with two tools. The offline backup retrieves evidence first, frees the embedding model, and then generates with local Qwen. Both paths display the passages actually retrieved.
+Ask questions about six English-language Malaysian income tax Public Rulings, then open the cited PDF pages to check the evidence. Choose Gemini for follow-up questions and optional searches of official websites, or use local Qwen to answer from the indexed PDFs offline.
 
 | Choice | What runs |
 |---|---|
@@ -18,7 +18,7 @@ The core Python modules live at the repository root. Start with `app.py`, then f
 
 ## Run on Windows
 
-1. Use Python 3.12 and uv. Start LM Studio’s server on `127.0.0.1:1234`. Keep the downloaded Qwen3-Embedding-8B Q4_K_M and Qwen3.5-9B Q4_K_M available. Let the demo control model loading while it runs.
+1. Use Python 3.12 and uv. Start LM Studio’s server on `127.0.0.1:1234`. Download Qwen3-Embedding-8B Q4_K_M for PDF search and Qwen3.5-9B Q4_K_M for local answers. The application loads and unloads these models as needed.
 2. Keep the existing `.env`. On a fresh checkout, copy `.env.example` to `.env` and supply your own `GEMINI_MODEL`, `GEMINI_API_KEY`, and `TAVILY_API_KEY` for cloud mode. For an authenticated local server set `LM_STUDIO_API_KEY`. Local mode needs no cloud credentials.
 3. Keep the six downloaded English PDFs in `data/lhdn_corpus/data/raw/en` or point `CORPUS_DIR` at the corpus checkout. The filenames and reviewed edition metadata are in `metadata/rulings.csv`. [Upstream corpus](https://github.com/ionicbond12203/lhdn_corpus)
 4. From the project directory, install dependencies, cache the reranker, and launch. Run `ingest.py` if the 8B index still needs to be built.
@@ -30,13 +30,15 @@ uv run --extra rerank python ingest.py
 uv run --extra rerank streamlit run app.py --server.address 127.0.0.1
 ```
 
-Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. Hybrid uses the text and vectors already stored in the 8B Chroma index, so an existing demo index is ready to use. The index lives in `data/chroma_qwen8b`. To replace it, run `uv run python ingest.py --rebuild`. Existing 4B vectors are kept separately.
+Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. Both reuse the text and vectors in the 8B Chroma index at `data/chroma_qwen8b`. To replace the index, run `uv run python ingest.py --rebuild`. Existing 4B vectors are kept separately.
 
 ## Chat history
 
 Use **New chat** in the sidebar to start a separate conversation. Completed turns, sources and executed tools are saved in `data/chat_history.sqlite3`. Open a conversation under **Chat history** to read it and continue it after a refresh or restart. Browser tabs connected to the same local installation share this history.
 
 Gemini takes up to two previous turns from the selected conversation as context. Local Qwen displays saved turns, and each new question is answered independently.
+
+To delete a conversation, hover over its title or focus it with the keyboard, open the **⋯** menu, and select **Delete**. Check the title in the confirmation dialog before confirming. On touchscreens the menu button stays visible.
 
 ## Four questions tested in Streamlit
 
@@ -69,6 +71,6 @@ In a subsequent run with the 8B embedder already loaded, baseline and hybrid bot
 
 ## Limits
 
-Local mode uses short passages and a 4,096-token context. Cloud mode can send public questions and retrieved text to Google, and public search terms to Tavily. A retrieved passage can be a poor match or omit part of a table. Check its official PDF page and the applicable assessment year. This is an educational demo with a small, dated corpus.
+The local index covers six reviewed editions, including superseded rulings. Check the edition status, the applicable assessment year and the original PDF page, especially when a passage includes part of a table. Local Qwen uses short excerpts within a 4,096-token context. In cloud mode, Gemini receives the question and retrieved evidence, and Tavily receives search terms when web search runs.
 
 See [the backend guide](docs/BACKEND_GUIDE.md) for the code walkthrough and troubleshooting.
