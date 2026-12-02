@@ -1,12 +1,16 @@
 """Small offline checks. The live evaluation uses the actual 8B index separately."""
+import json
 import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
 
+from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
+from lhdn_rag.config import QUERY_TASK
+from lhdn_rag.retrieval import bm25_search, pdf_sources, retrieve, ruling_scope
+from lhdn_rag.tools import official_url
 from scripts.evaluate import metrics
-from lhdn_rag.retrieval.filters import ruling_scope
-from lhdn_rag.retrieval.retriever import pdf_sources
-from lhdn_rag.tools.web_search import official_url
 
 
 class DemoTests(unittest.TestCase):
@@ -22,6 +26,46 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(ruling_scope("Under PR 4/2024, what changed?"),
                          {"$and": [{"lang": "en"}, {"pr_id": "PR_2024_04"}]})
         self.assertEqual(ruling_scope("individual tax")["$and"][1], {"status": "active"})
+
+    def test_bm25_preserves_numeric_references_and_excludes_nonmatches(self):
+        exact = Document(page_content="See paragraph 7.2 for the EXEMPTION.")
+        different = Document(page_content="Paragraph 7.3 covers another claim.")
+        self.assertEqual(bm25_search("7.2 Exemption", [different, exact], 4), [exact])
+        self.assertEqual(bm25_search("rebate", [different, exact], 4), [])
+
+    def test_hybrid_recovers_lexical_hit_from_chroma_collection(self):
+        question = "subsection 7.2"
+        active = {"lang": "en", "status": "active", "pr_id": "PR_2026_05", "page": 2}
+        ids = ["shared", *[f"dense-{i}" for i in range(9)], "lexical", "superseded"]
+        texts = ["subsection guide", *[f"general income example {i}" for i in range(9)],
+                 "Exemption under subsection 7.2", "subsection 7.2"]
+        metadata = [active] * 10 + [{**active, "page": 3}, {**active, "status": "superseded"}]
+        embeddings = Mock()
+        embeddings.embed_documents.return_value = [
+            [1.0, 0.0], *[[0.8, 0.2 + i / 20] for i in range(9)], [0.0, 1.0], [1.0, 0.0],
+        ]
+        embeddings.embed_query.return_value = [1.0, 0.0]
+        store = Chroma(collection_name=f"hybrid_test_{uuid4().hex}", embedding_function=embeddings,
+                       collection_configuration={"hnsw": {"space": "cosine"}})
+        self.addCleanup(store.delete_collection)
+        store.add_texts(texts, metadatas=metadata, ids=ids)
+        with (
+            patch("lhdn_rag.retrieval.Chroma", return_value=store),
+            patch("lhdn_rag.retrieval.INFO") as info,
+            patch("lhdn_rag.retrieval.ensure_model", return_value=("test-embedder", "test-instance")),
+            patch("lhdn_rag.retrieval.embedding_client", return_value=embeddings),
+        ):
+            info.read_text.return_value = json.dumps({
+                "model": "test-embedder", "instruction": QUERY_TASK, "dimension": 2,
+            })
+            baseline_ids = [doc.id for doc in retrieve(question)]
+            hybrid_ids = [doc.id for doc in retrieve(question, hybrid=True)]
+            page_ids = [doc.id for doc in retrieve(question, pr_id="PR_2026_05", page=3, hybrid=True)]
+        self.assertNotIn("lexical", baseline_ids)
+        self.assertEqual(hybrid_ids[:2], ["shared", "lexical"])
+        self.assertEqual(len(set(hybrid_ids)), 4)
+        self.assertNotIn("superseded", hybrid_ids)
+        self.assertEqual(page_ids, ["lexical"])
 
     def test_page_metrics_count_distinct_pages(self):
         # Two hits on page 5 still cover only one of the two expected pages.

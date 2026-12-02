@@ -8,8 +8,7 @@ import psutil
 
 from lhdn_rag.config import GOLDEN_QUESTIONS
 from lhdn_rag.providers.lm_studio import ensure_model, model_slot, unload_all
-from lhdn_rag.retrieval.retriever import dense_search
-from lhdn_rag.retrieval.reranker import load_reranker, rerank
+from lhdn_rag.retrieval import dense_search, hybrid_search, load_reranker, rerank
 
 
 def metrics(documents, label):
@@ -21,16 +20,22 @@ def metrics(documents, label):
     return recall, rr
 
 
-def evaluate(baseline_only=False):
+def evaluate(baseline_only=False, *, skip_reranker=False):
     labels = json.loads(GOLDEN_QUESTIONS.read_text(encoding="utf-8"))
     print(f"Dataset: {len(labels)} questions", flush=True)
+    strategies = [("Baseline", dense_search, False)]
+    if not baseline_only:
+        strategies.append(("Hybrid (BM25 + Vector)", hybrid_search, False))
+        if not skip_reranker:
+            strategies.append(("Enhanced", dense_search, True))
     with model_slot():
         # Measure the embedder's cold load separately from per-question retrieval.
         unload_all()
         start = perf_counter()
         ensure_model("embedding")
         print(f"Embedding model cold load: {perf_counter() - start:.2f} s", flush=True)
-        for enhanced in ([False] if baseline_only else [False, True]):
+        for strategy, search, enhanced in strategies:
+            print(f"\n{strategy}", flush=True)
             if enhanced:
                 process = psutil.Process()
                 before = process.memory_info().rss
@@ -41,21 +46,20 @@ def evaluate(baseline_only=False):
             rows, candidate_recalls, rerank_times = [], [], []
             for index, label in enumerate(labels, 1):
                 start = perf_counter()
-                # Use the same question and edition filters for both strategies.
-                candidates = dense_search(label["question"], 10 if enhanced else 4,
-                                          label.get("scope_pr_id"), label.get("status", "active"))
-                # This timestamp separates candidate retrieval time from the subsequent reranking step.
-                after_dense = perf_counter()
+                # Apply the same edition filters for each strategy.
+                candidates = search(label["question"], 10 if enhanced else 4,
+                                    label.get("scope_pr_id"), label.get("status", "active"))
+                after_search = perf_counter()
                 top = rerank(label["question"], candidates) if enhanced else candidates
                 elapsed = perf_counter() - start
                 recall, rr = metrics(top, label)
                 rows.append((recall, rr, elapsed))
                 # Candidate recall shows which labelled pages were available before reranking.
                 candidate_recalls.append(metrics(candidates, label)[0])
-                rerank_times.append(start + elapsed - after_dense)
+                rerank_times.append(start + elapsed - after_search)
                 print(f"  Q{index}: Recall@4={recall:.2f}, RR@4={rr:.2f}, {elapsed:.2f} s", flush=True)
             averages = [statistics.mean(column) for column in zip(*rows)]
-            print(f"{'Enhanced' if enhanced else 'Baseline'}: Recall@4={averages[0]:.3f}, "
+            print(f"{strategy}: Recall@4={averages[0]:.3f}, "
                   f"MRR@4={averages[1]:.3f}, mean latency={averages[2]:.2f} s", flush=True)
             if enhanced:
                 print(f"Candidate Recall@10={statistics.mean(candidate_recalls):.3f}, "
@@ -65,8 +69,11 @@ def evaluate(baseline_only=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline-only", action="store_true")
-    evaluate(parser.parse_args().baseline_only)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--baseline-only", action="store_true", help="Evaluate only vector retrieval.")
+    modes.add_argument("--skip-reranker", action="store_true", help="Evaluate vector and hybrid retrieval.")
+    args = parser.parse_args()
+    evaluate(args.baseline_only, skip_reranker=args.skip_reranker)
 
 
 if __name__ == "__main__":

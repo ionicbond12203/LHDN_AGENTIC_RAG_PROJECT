@@ -16,7 +16,9 @@ st.caption("Educational tax information. Use public questions and check the offi
 
 with st.sidebar:
     mode = st.radio("LLM mode", ["Google Gemini — Agentic RAG", "Local Qwen — Two-step RAG"])
-    strategy = st.radio("Retrieval strategy", ["Baseline RAG", "RAG + Cross-Encoder Reranking"])
+    reranking = "RAG + Cross-Encoder Reranking"
+    hybrid_search = "Hybrid RAG (BM25 + Vector)"
+    strategy = st.radio("Retrieval strategy", ["Baseline RAG", reranking, hybrid_search])
     local = mode.startswith("Local")
     # Only the Gemini path accepts the web-search preference.
     if not local:
@@ -95,13 +97,14 @@ question = st.chat_input("Ask a public question about a Malaysian Public Ruling"
 if question and question.strip():
     message = st.empty()
     try:
-        enhanced = strategy.startswith("RAG +")
+        enhanced = strategy == reranking
+        hybrid = strategy == hybrid_search
         if local:
-            result = local_answer(question.strip(), enhanced, progress=message.info)
+            result = local_answer(question.strip(), enhanced, progress=message.info, hybrid=hybrid)
         else:
             message.info("Gemini is researching your question…")
             result = cloud_answer(question.strip(), enhanced, history=st.session_state.turns,
-                                  allow_web=st.session_state.allow_web)
+                                  allow_web=st.session_state.allow_web, hybrid=hybrid)
         # Save the completed turn before rerunning so it appears in the history above.
         st.session_state.turns.append({**result, "question": question.strip(), "strategy": strategy})
     except GraphRecursionError:

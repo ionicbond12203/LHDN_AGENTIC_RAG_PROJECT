@@ -7,13 +7,13 @@ from langchain_core.messages import ToolMessage
 from lhdn_rag.agents.prompts import GEMINI_INSTRUCTIONS, GROUNDING, NO_EVIDENCE, WEB_DISABLED, WEB_ENABLED
 from lhdn_rag.providers.gemini import gemini_model
 from lhdn_rag.providers.lm_studio import model_slot
-from lhdn_rag.retrieval.filters import named_ruling
+from lhdn_rag.retrieval import named_ruling
 from lhdn_rag.schemas import Answer
-from lhdn_rag.tools.pdf_search import search_tax_documents
-from lhdn_rag.tools.web_search import web_search
+from lhdn_rag.tools import search_tax_documents, web_search
 
 
-def cloud_answer(question: str, enhanced: bool = False, history=(), *, allow_web: bool = True) -> Answer:
+def cloud_answer(question: str, enhanced: bool = False, history=(), *, allow_web: bool = True,
+                 hybrid: bool = False) -> Answer:
     # The toggle controls which tools Gemini can call. Gemini chooses among them during the run.
     if allow_web:
         tools = [search_tax_documents, web_search]
@@ -35,8 +35,9 @@ def cloud_answer(question: str, enhanced: bool = False, history=(), *, allow_web
         messages.extend([("user", turn["question"][:500]), ("assistant", previous_answer)])
     messages.append(("user", question))
     # Gemini runs remotely, but its PDF search tool uses the shared LM Studio embedder.
+    context = {"enhanced": enhanced, "hybrid": hybrid, "edition": named_ruling(question)}
     with model_slot():
-        state = agent.invoke({"messages": messages}, context={"enhanced": enhanced, "edition": named_ruling(question)},
+        state = agent.invoke({"messages": messages}, context=context,
                              config={"recursion_limit": 24, "max_concurrency": 1})
     sources, calls = [], []
     # Tool messages carry the source records that the UI displays alongside the answer.

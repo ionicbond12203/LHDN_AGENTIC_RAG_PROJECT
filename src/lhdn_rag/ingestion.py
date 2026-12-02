@@ -1,15 +1,30 @@
 """Build the demo index from the six reviewed English PDF editions."""
 import csv
+import hashlib
 import json
 import os
 
 from langchain_chroma import Chroma
+from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from lhdn_rag.config import CHUNK_SIZE, COLLECTION, INDEX, INFO, OVERLAP, QUERY_TASK, ROOT, RULINGS
-from lhdn_rag.ingestion.pdf_loader import load_pages
-from lhdn_rag.ingestion.validator import validate_pdf
 from lhdn_rag.providers.lm_studio import embed_question, embedding_client, ensure_model, model_slot
+
+
+def validate_pdf(path, row):
+    # Match the reviewed PDF bytes so the stored edition and page references stay valid.
+    with path.open("rb") as pdf:
+        if hashlib.file_digest(pdf, "sha256").hexdigest() != row["sha256"]:
+            raise ValueError(f"Review the changed PDF for {row['pr_id']} before indexing.")
+
+
+def load_pages(path, row):
+    documents = PyMuPDFLoader(path, mode="page").load()
+    for doc in documents:
+        # The loader counts from zero. Store physical page numbers starting at one for citations.
+        doc.metadata = {**row, "page": doc.metadata["page"] + 1}
+    return documents
 
 
 def load_chunks():

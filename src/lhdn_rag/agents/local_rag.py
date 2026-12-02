@@ -3,15 +3,15 @@ from langchain_openai import ChatOpenAI
 from lhdn_rag.agents.prompts import GROUNDING, NO_EVIDENCE
 from lhdn_rag.config import BASE, TOKEN
 from lhdn_rag.providers.lm_studio import ensure_model, model_slot, unload_all
-from lhdn_rag.retrieval.reranker import release_reranker
-from lhdn_rag.retrieval.retriever import passages, pdf_sources, retrieve
+from lhdn_rag.retrieval import passages, pdf_sources, release_reranker, retrieve
 from lhdn_rag.schemas import Answer
 
 
-def local_answer(question: str, enhanced: bool = False, progress=print) -> Answer:
+def local_answer(question: str, enhanced: bool = False, progress=print, *, hybrid: bool = False) -> Answer:
     with model_slot():
-        progress("Retrieving with Qwen3-Embedding-8B…")
-        sources = pdf_sources(retrieve(question, enhanced))
+        method = "BM25 and Qwen3-Embedding-8B" if hybrid else "Qwen3-Embedding-8B"
+        progress(f"Retrieving with {method}…")
+        sources = pdf_sources(retrieve(question, enhanced, hybrid=hybrid))
         progress("Unloading and verifying the embedding model…")
         # Local retrieval and generation share one model slot. Free it before loading the generator.
         unload_all()

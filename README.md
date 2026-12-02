@@ -7,7 +7,10 @@ Ask a public question about six English Malaysian income tax Public Rulings. The
 | Google Gemini — Agentic RAG | LangChain `create_agent()`, the Gemini Developer API, a local PDF search tool, and official-domain Tavily search. |
 | Local Qwen — Two-step RAG | LM Studio embeds the question, Chroma returns passages, and LM Studio switches to Qwen3.5 for one answer. Each question stands alone. |
 | Baseline RAG | Dense cosine search returns four PDF chunks. |
-| RAG + Cross-Encoder Reranking | The same dense search returns ten candidates. A CPU MiniLM CrossEncoder scores them and returns four. This selector applies to PDF searches. |
+| RAG + Cross-Encoder Reranking | Dense search returns ten candidates. A CPU MiniLM CrossEncoder scores them and returns four. |
+| Hybrid RAG (BM25 + Vector) | BM25 and dense search each retrieve up to ten PDF chunks. Reciprocal Rank Fusion combines the two rankings and returns four. |
+
+The sidebar's **Retrieval strategy** controls PDF search for both Gemini and Local Qwen.
 
 ## Repository layout
 
@@ -27,7 +30,7 @@ uv run --extra rerank python scripts/ingest.py
 uv run --extra rerank streamlit run app.py --server.address 127.0.0.1
 ```
 
-For baseline alone, omit `--extra rerank` and the Hugging Face download. The 8B index lives in `data/chroma_qwen8b`. To replace only this demo index, run `uv run --extra rerank python scripts/ingest.py --rebuild`. Existing 4B vectors are kept separately.
+Baseline and hybrid retrieval can run without `--extra rerank` or the Hugging Face download. Hybrid uses the text and vectors already stored in the 8B Chroma index, so an existing demo index is ready to use. The index lives in `data/chroma_qwen8b`. To replace it, run `uv run python scripts/ingest.py --rebuild`. Existing 4B vectors are kept separately.
 
 ## Four questions tested in Streamlit
 
@@ -47,14 +50,16 @@ uv run --extra rerank python scripts/evaluate.py
 uv run --extra rerank python -m unittest discover -s tests
 ```
 
-Use `python scripts/evaluate.py --baseline-only` with the project interpreter when the reranker is unavailable. The evaluation unloads the current LM Studio model to measure a fresh load. All six reviewed questions participate. The scores measure whether labelled PDF pages were retrieved. Answer accuracy requires separate inspection.
+Use `uv run python scripts/evaluate.py --skip-reranker` to compare baseline and hybrid retrieval without MiniLM. Use `--baseline-only` to run only baseline. The evaluation unloads the current LM Studio model to measure a fresh load. All six reviewed questions participate. The scores measure whether labelled PDF pages were retrieved. Answer accuracy requires separate inspection.
 
-| Six-question run | Page Recall@4 | MRR@4 | Mean retrieval time |
+| Previous six-question run | Page Recall@4 | MRR@4 | Mean retrieval time |
 |---|---:|---:|---:|
 | Dense top four | 0.917 | 0.889 | 0.42 s |
 | Dense top ten → CPU rerank → four | 0.833 | 0.542 | 0.55 s |
 
 The dense top ten covered all labelled pages (candidate Recall@10 1.000). Reranking recovered the second labelled page for the income computation question, but pushed the departure levy page out of the top four. Baseline is the default. The 8B embedder loaded in 6.18 s. MiniLM took 6.20 s to initialize, added 340 MiB to the Python working set at load and 451 MiB after scoring, and averaged 0.16 s per ten-candidate rerank. These are measurements from this laptop.
+
+In a subsequent run with the 8B embedder already loaded, baseline and hybrid both had page Recall@4 of 0.917. MRR@4 was 0.889 for baseline and 0.833 for hybrid across the same six questions.
 
 ## Limits
 

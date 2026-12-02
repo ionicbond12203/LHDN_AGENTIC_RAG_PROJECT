@@ -84,20 +84,12 @@ LHDN_AGENTIC_RAG_PROJECT/
 │       │   ├── gemini_agent.py    # Gemini orchestration and tool-call loop
 │       │   ├── local_rag.py       # Local Qwen answer flow
 │       │   └── prompts.py         # Existing prompts, moved without semantic changes
-│       ├── tools/
-│       │   ├── pdf_search.py      # PDF search tool definition and adapter
-│       │   └── web_search.py      # Optional Tavily tool definition and adapter
-│       ├── retrieval/
-│       │   ├── retriever.py       # Shared Chroma retrieval pipeline
-│       │   ├── filters.py         # Existing ruling/metadata filtering logic
-│       │   └── reranker.py        # Existing optional reranking implementation
+│       ├── tools.py
+│       ├── retrieval.py
 │       ├── providers/
 │       │   ├── gemini.py          # Gemini SDK/client integration
 │       │   └── lm_studio.py       # Local embeddings, model loading and switching
-│       └── ingestion/
-│           ├── pipeline.py        # Ingestion orchestration and index construction
-│           ├── validator.py       # Metadata and PDF/hash validation
-│           └── pdf_loader.py      # PDF page extraction
+│       └── ingestion.py
 ├── scripts/
 │   ├── ingest.py                  # Thin ingestion execution entry point
 │   └── evaluate.py                # Retrieval evaluation entry point and runner
@@ -124,7 +116,7 @@ LHDN_AGENTIC_RAG_PROJECT/
 └── README.md
 ```
 
-Chunking uses the existing LangChain splitter directly in ingestion/pipeline.py. The tests directory contains the existing unit suite.
+Chunking uses the existing LangChain splitter directly in ingestion.py. The tests directory contains the existing unit suite.
 
 This is a target responsibility map, not an obligation to create empty or trivial modules. If inspection shows a proposed split would introduce duplication or needless indirection, keep tightly related code together and document the deviation. `src/lhdn_rag/` is the proposed importable package name; use the repository's existing package convention if one already exists. Configure the existing packaging setup so the package is importable without `sys.path` hacks.
 
@@ -138,14 +130,11 @@ The current raw PDF and Chroma directory layout is intentionally retained. Do no
 | `agents/gemini_agent.py` | Gemini workflow, tool selection/execution coordination, answer assembly | Chroma queries, PDF ingestion, SDK transport details where separable |
 | `agents/local_rag.py` | Existing local Qwen retrieval-and-generation flow | Duplicated retrieval implementation, Streamlit rendering |
 | `agents/prompts.py` | Existing prompt templates and instructions | Provider initialization, UI logic |
-| `tools/pdf_search.py` | Existing tool schema, input/output adaptation, delegation to retriever | A second retrieval pipeline |
-| `tools/web_search.py` | Existing optional Tavily integration and tool adapter | PDF indexing, answer generation |
-| `retrieval/retriever.py` | Shared query embedding, Chroma candidate retrieval and pipeline coordination | Agent decisions, UI, ingestion orchestration |
-| `retrieval/filters.py` | Existing metadata/ruling filtering logic | LLM calls and UI |
-| `retrieval/reranker.py` | Existing optional reranking logic | Agent orchestration, independent index creation |
+| `tools.py` | PDF search and optional Tavily tool adapters | Indexing and answer generation |
+| `retrieval.py` | Query embeddings, filters, Chroma search and optional reranking | Agent decisions and indexing |
 | `providers/gemini.py` | Existing Gemini client setup and model API interaction | Business-specific orchestration and prompts where separable |
 | `providers/lm_studio.py` | Existing local model API, embeddings, model lifecycle and switching | LHDN-specific business logic and UI |
-| `ingestion/*` | Document validation, extraction, chunking, embedding/index construction | Interactive question answering |
+| `ingestion.py` | Document validation, extraction, chunking, embedding/index construction | Interactive question answering |
 | `config.py` | Environment variables, model identifiers, paths and existing runtime settings | Business logic, network calls or model loading at import time |
 | `schemas.py` | Shared data contracts used across boundaries | Network, filesystem, UI or provider initialization |
 | `scripts/*` | Command-line execution and evaluation coordination | Duplicated core algorithms |

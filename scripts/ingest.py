@@ -1,7 +1,7 @@
 """Build the demo index from the six reviewed English PDF editions."""
 import argparse
 
-from lhdn_rag.ingestion.pipeline import build_index
+from lhdn_rag.ingestion import build_index
 
 
 def main():
