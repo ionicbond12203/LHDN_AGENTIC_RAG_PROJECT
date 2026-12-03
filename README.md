@@ -1,5 +1,7 @@
 # Malaysian Tax and Labour Law Research Demo
 
+[Watch the 3-minute demo on YouTube](https://www.youtube.com/watch?v=tG9TjYVa5nA) to see Gemini search official sources for a seller’s e-Invoice question, then watch local Qwen answer from cited PDF passages with Wi-Fi switched off.
+
 Start a chat in **Tax** for six English-language LHDN income tax Public Rulings, or in **Labour** for private-sector employment law in Peninsular Malaysia and Labuan and the federal Minimum Wages Order. Open the cited PDF pages to check the evidence. Choose Gemini for follow-up questions and optional searches of official websites, or use local Qwen to answer from the indexed PDFs offline.
 
 | Choice | What runs |
